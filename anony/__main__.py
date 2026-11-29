@@ -31,8 +31,11 @@ async def idle():
 async def main():
     await db.connect()
     await app.boot()
+    await userbot.boot()
+    await film_archive.start()
     await anon.boot()
     await thumb.start()
+    await clones.boot()
 
     for module in all_modules:
         importlib.import_module(f"anony.plugins.{module}")
