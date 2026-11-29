@@ -287,9 +287,10 @@ class FilmArchive:
                 except Exception:
                     logger.exception("GridFS cache read failed for film %s; falling back to Telegram.", message_id)
                 finally:
+                    expected_size = int(cached.get("length") or size or 0)
                     if target.exists() and (
                         not target.stat().st_size or
-                        (cached.get("length") and target.stat().st_size != int(cached["length"]))
+                        (expected_size and target.stat().st_size != expected_size)
                     ):
                         target.unlink(missing_ok=True)
             # Cache miss: apply the configured cap only to a fresh Telegram download.
@@ -324,7 +325,9 @@ class FilmArchive:
                 # future Heroku restarts reuse the same GridFS object.
                 try:
                     # Keep one canonical GridFS entry per Telegram message.
-                    old_entries = await self.cache_files.find({"filename": cache_key}).to_list(length=100)
+                    old_entries = [
+                        entry async for entry in self.cache_files.find({"filename": cache_key}).limit(100)
+                    ]
                     for old_entry in old_entries:
                         await self.cache_bucket.delete(old_entry["_id"])
                     upload = self.cache_bucket.open_upload_stream(
