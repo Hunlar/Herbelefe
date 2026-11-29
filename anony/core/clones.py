@@ -384,7 +384,7 @@ class CloneManager:
             stream = call_types.MediaStream(
                 media_path=item["file_path"],
                 audio_parameters=call_types.AudioQuality.HIGH,
-                video_parameters=call_types.VideoQuality.HD_720p,
+                video_parameters=call_types.VideoQuality.FHD_1080p,
                 audio_flags=call_types.MediaStream.Flags.REQUIRED,
                 video_flags=(call_types.MediaStream.Flags.AUTO_DETECT if item["video"] else call_types.MediaStream.Flags.IGNORE),
             )
