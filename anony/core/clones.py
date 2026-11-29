@@ -284,7 +284,7 @@ class CloneManager:
                 "/play şarkı adı veya bağlantı - Müzik oynat\\n"
                 "/vplay şarkı adı veya bağlantı - Video oynat\\n"
                 "/Hplay içerik adı - Film ve dizi ara\\n"
-                "/film film adı - Film arşivinde ara ve oynat\\n"
+                "/film - Arşivdeki tüm videoları listele ve oynat"
                 "/dizi dizi adı - Dizi arşivinde ara ve oynat\\n"
                 "/pause - Duraklat\\n"
                 "/resume - Devam ettir\\n"
