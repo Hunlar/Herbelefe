@@ -14,6 +14,7 @@ from pathlib import Path
 import aiohttp
 from pyrogram import filters
 from pyrogram.handlers import MessageHandler
+from gridfs.asynchronous import AsyncGridFSBucket
 
 from anony import config, db, logger, userbot
 
@@ -66,6 +67,7 @@ def _clean_title(message, media):
 class FilmArchive:
     def __init__(self):
         self.collection = db.db.film_archive
+        self.cache_bucket = AsyncGridFSBucket(db.db, bucket_name="film_media_cache")
         self.mappings = db.db.film_mappings
         self._scan_lock = asyncio.Lock()
         # Pyrogram writes to <target>.temp before renaming. A shared lock prevents
@@ -242,9 +244,30 @@ class FilmArchive:
         folder.mkdir(parents=True, exist_ok=True)
         target = (folder / f"film_{record['message_id']}_{record.get('file_unique_id') or 'media'}{ext}").resolve()
         lock = await self._download_lock(message_id)
+        cache_key = f"telegram:{config.FILM_CHANNEL_ID}:{int(message_id)}"
         async with lock:
             if target.exists() and target.stat().st_size > 0:
                 return str(target), record
+            # MongoDB GridFS is the durable shared cache; local Heroku files are disposable.
+            cached = await self.cache_bucket.find({"filename": cache_key}).to_list(length=1)
+            if cached:
+                grid_out = await self.cache_bucket.open_download_stream(cached[0]["_id"])
+                try:
+                    with target.open("wb") as output:
+                        while True:
+                            chunk = await grid_out.readchunk()
+                            if not chunk:
+                                break
+                            output.write(chunk)
+                finally:
+                    await grid_out.close()
+                if target.exists() and target.stat().st_size > 0:
+                    await self.collection.update_one(
+                        {"channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)},
+                        {"$set": {"cache_backend": "mongodb_gridfs", "cache_file_id": cached[0]["_id"]}},
+                    )
+                    return str(target), record
+                target.unlink(missing_ok=True)
             # Remove only a stale partial file while holding the per-message lock.
             temp = Path(str(target) + ".temp")
             try:
@@ -259,6 +282,30 @@ class FilmArchive:
                 path = Path(result or target)
                 if not path.exists() or path.stat().st_size == 0:
                     raise RuntimeError("Video indirildi görünmesine rağmen dosya bulunamadı.")
+                # Persist the first successful download so SESSION1/SESSION2 and
+                # future Heroku restarts reuse the same GridFS object.
+                try:
+                    upload = self.cache_bucket.open_upload_stream(
+                        cache_key,
+                        metadata={
+                            "channel_id": int(config.FILM_CHANNEL_ID),
+                            "message_id": int(message_id),
+                            "file_size": path.stat().st_size,
+                        },
+                    )
+                    with path.open("rb") as source_file:
+                        while True:
+                            chunk = source_file.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            await upload.write(chunk)
+                    await upload.close()
+                    await self.collection.update_one(
+                        {"channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)},
+                        {"$set": {"cache_backend": "mongodb_gridfs", "cache_file_id": upload._id}},
+                    )
+                except Exception:
+                    logger.exception("Could not persist film %s in MongoDB GridFS; local playback can continue.", message_id)
                 return str(path), record
             except Exception:
                 try:
