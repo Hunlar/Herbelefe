@@ -284,13 +284,16 @@ class CloneManager:
                 "/play şarkı adı veya bağlantı - Müzik oynat\\n"
                 "/vplay şarkı adı veya bağlantı - Video oynat\\n"
                 "/Hplay içerik adı - Film ve dizi ara\\n"
-                "/film film adı - Film arşivinde ara ve oynat\\n"
+                "/film - Arşivdeki tüm videoları listele ve oynat"
                 "/dizi dizi adı - Dizi arşivinde ara ve oynat\\n"
                 "/pause - Duraklat\\n"
                 "/resume - Devam ettir\\n"
                 "/skip - Sonraki parça\\n"
                 "/queue - Sırayı göster\\n"
-                "/stop - Yayını durdur"
+                "/stop - Yayını durdur",
+                reply_markup=types.InlineKeyboardMarkup([
+                    [types.InlineKeyboardButton("🎬 Film Arşivi", callback_data="fc:info")]
+                ]),
             )
 
         if len(message.command) > 1 and message.command[1] == "donate":
@@ -307,6 +310,7 @@ class CloneManager:
         rows = [
             [types.InlineKeyboardButton(text=text["add_me"], url=f"{clone_link}?startgroup=true")],
             [types.InlineKeyboardButton(text="🔴 🆘 " + text["help"], url=f"{clone_link}?start=help")],
+            [types.InlineKeyboardButton(text="🎬 Film Arşivi", callback_data="fc:info")],
             [types.InlineKeyboardButton(text="⭐ 50 Stars ile Bağış Yap", url=f"{main}?start=donate")],
             [
                 types.InlineKeyboardButton(text=text["channel"], url="https://t.me/sancakmain"),
@@ -358,6 +362,10 @@ class CloneManager:
         chat_id = item["chat_id"]
         assistant = userbot.two
         try:
+            if not assistant or not config.SESSION2:
+                raise RuntimeError("SESSION2 klon asistanı başlatılmamış.")
+            if not self.calls:
+                raise RuntimeError("Klon yayın motoru başlatılmamış.")
             # Resolve the group through the clone bot, then join the assistant
             # with a public username or invite link. Calling get_chat_member()
             # first can raise CHANNEL_INVALID because the assistant has no

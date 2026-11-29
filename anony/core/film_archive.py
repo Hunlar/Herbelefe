@@ -56,7 +56,7 @@ def _media_details(message):
 
 
 def _clean_title(message, media):
-    raw = (message.caption or "").strip() or media.get("file_name") or ""
+    raw = (media.get("file_name") or "").strip() or (message.caption or "").strip()
     raw = re.sub(r"https?://\S+", " ", raw)
     raw = re.sub(r"@[A-Za-z0-9_]+", " ", raw)
     raw = re.sub(r"\s+", " ", raw).strip()
