@@ -114,6 +114,7 @@ class CloneManager:
         )
         client.add_handler(MessageHandler(self.start_handler, filters.command("start")))
         client.add_handler(MessageHandler(self.new_member_handler, filters.new_chat_members))
+        client.add_handler(MessageHandler(self.track_group_handler, filters.group), group=10)
         client.add_handler(MessageHandler(self.play_handler, filters.command(["play", "vplay", "video"])))
         client.add_handler(MessageHandler(self.film_search_handler, filters.command(["dizi", "hplay"])))
         client.add_handler(MessageHandler(self.stop_handler, filters.command(["stop", "end"])))
@@ -133,6 +134,7 @@ class CloneManager:
         except ImportError:
             # Plugin modules are loaded after the initial clone boot.
             pass
+        await self.sync_dialog_groups(client)
         logger.info("Clone bot started: @%s", info.get("username"))
         return client
 
@@ -269,13 +271,44 @@ class CloneManager:
                     logger.exception("Clone film playback failed.")
                     await status.edit_text(f"Film başlatılamadı: {str(exc)[:250]}")
 
+
+    async def track_group_handler(self, client, message):
+        """Keep the clone-to-group registry current whenever the bot sees a group message."""
+        if message.chat.type not in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP):
+            return
+        await self.collection.database.clone_chats.update_one(
+            {"bot_id": client.clone_id, "chat_id": message.chat.id},
+            {"$set": {
+                "bot_id": client.clone_id,
+                "chat_id": message.chat.id,
+                "chat_title": message.chat.title,
+                "last_seen": int(time.time()),
+            }},
+            upsert=True,
+        )
+
+    async def sync_dialog_groups(self, client):
+        """Backfill groups already visible in this clone bot's dialog list."""
+        try:
+            async for dialog in client.get_dialogs():
+                chat = dialog.chat
+                if chat and chat.type in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP):
+                    await self.collection.database.clone_chats.update_one(
+                        {"bot_id": client.clone_id, "chat_id": chat.id},
+                        {"$set": {
+                            "bot_id": client.clone_id,
+                            "chat_id": chat.id,
+                            "chat_title": chat.title,
+                            "last_seen": int(time.time()),
+                        }},
+                        upsert=True,
+                    )
+        except Exception:
+            logger.exception("Could not backfill existing groups for clone bot %s", client.clone_id)
+
     async def new_member_handler(self, client, message):
         if any(member.id == client.me.id for member in (message.new_chat_members or [])):
-            await self.collection.database.clone_chats.update_one(
-                {"bot_id": client.clone_id, "chat_id": message.chat.id},
-                {"$set": {"bot_id": client.clone_id, "chat_id": message.chat.id}},
-                upsert=True,
-            )
+            await self.track_group_handler(client, message)
 
     async def call_update(self, _, update):
         if isinstance(update, call_types.StreamEnded):
@@ -337,7 +370,7 @@ class CloneManager:
                 "/play şarkı adı veya bağlantı - Müzik oynat\\n"
                 "/vplay şarkı adı veya bağlantı - Video oynat\\n"
                 "/Hplay içerik adı - Film ve dizi ara\\n"
-                "/film - Arşivdeki tüm videoları listele ve oynat"
+                "/film - Arşivdeki tüm videoları listele ve oynat\\n"
                 "/dizi dizi adı - Dizi arşivinde ara ve oynat\\n"
                 "/pause - Duraklat\\n"
                 "/resume - Devam ettir\\n"
