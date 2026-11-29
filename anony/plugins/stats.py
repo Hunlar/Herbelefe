@@ -11,13 +11,16 @@ import psutil
 from pyrogram import __version__, filters, types
 from pytgcalls import __version__ as pytgver
 
-from anony import app, config, db, lang, userbot
+from anony import app, config, db, lang, userbot, clones
 from anony.plugins import all_modules
 
 
-@app.on_message(filters.command(["stats"]) & filters.group & ~app.bl_users)
+@app.on_message(filters.command(["stats"]) & ~app.bl_users)
 @lang.language()
 async def _stats(_, m: types.Message):
+    if not m.from_user or (m.from_user.id != config.OWNER_ID and m.from_user.id not in await db.get_sudoers()):
+        return await m.reply_text("⛔ Bu komut yalnızca yöneticilere açıktır.")
+
     sent = await m.reply_photo(
         photo=config.PING_IMG,
         caption=m.lang["stats_fetching"],
@@ -34,7 +37,9 @@ async def _stats(_, m: types.Message):
         len(await db.get_chats()),
         len(await db.get_users()),
     )
-    if m.from_user.id in app.sudoers:
+    clone_total = await clones.collection.count_documents({"enabled": True})
+    _utext += f"\n\n🤖 Kayıtlı klon bot: <b>{clone_total}</b>\n🟢 Çalışan klon bot: <b>{len(clones.clients)}</b>"
+    if m.from_user.id == config.OWNER_ID or m.from_user.id in await db.get_sudoers():
         process = psutil.Process(pid)
         storage = psutil.disk_usage("/")
         _utext += m.lang["stats_sudo"].format(
