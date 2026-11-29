@@ -1,114 +1,204 @@
-"""Film and series catalogue search using The Movie Database (TMDB).
+"""TMDB film/series search with private Telegram archive playback."""
+import html
+import time
+from pathlib import Path
 
-This module searches catalogue metadata only. Playback must use a direct stream
-URL that the user owns or is authorized to distribute, supplied to /vplay.
-"""
+from pyrogram import filters, types, enums
 
-import aiohttp
-from pyrogram import filters, types
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from anony import anon, app, config, db, film_archive, userbot
+from anony.helpers import Media, queue
+from anony.helpers._play import checkUB
 
-from anony import app, config
-
-TMDB_API = "https://api.themoviedb.org/3"
 TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
 
 
 def _year(item, media_type):
     value = item.get("release_date") if media_type == "movie" else item.get("first_air_date")
-    return value[:4] if value else "Yıl bilinmiyor"
+    return int(value[:4]) if value and value[:4].isdigit() else None
 
 
-async def _tmdb(path, params):
-    if not config.TMDB_API_KEY:
-        return None
-    params = {**params, "api_key": config.TMDB_API_KEY, "language": "tr-TR"}
-    timeout = aiohttp.ClientTimeout(total=15)
-    async with aiohttp.ClientSession(timeout=timeout) as session:
-        async with session.get(f"{TMDB_API}{path}", params=params) as response:
-            if response.status != 200:
-                return None
-            return await response.json()
+def _title(item, media_type):
+    return (item.get("title") if media_type == "movie" else item.get("name")) or "İsimsiz içerik"
 
 
-async def _search(message: types.Message, media_type: str):
+def _media_label(media_type):
+    return "film" if media_type == "movie" else "dizi"
+
+
+async def _search(message, media_type):
     if len(message.command) < 2:
-        usage = "/film film adı" if media_type == "movie" else "/dizi dizi adı"
-        return await message.reply_text(f"Kullanım: <code>{usage}</code>")
-
+        return await message.reply_text(f"Kullanım: /{_media_label(media_type)} içerik adı")
     if not config.TMDB_API_KEY:
-        return await message.reply_text(
-            "Film/dizi araması için Heroku Config Vars bölümüne "
-            "<code>TMDB_API_KEY</code> eklenmeli. API anahtarı: themoviedb.org"
-        )
-
+        return await message.reply_text("TMDB_API_KEY Heroku Config Vars bölümünde eksik.")
+    if not config.FILM_CHANNEL_ID:
+        return await message.reply_text("Film arşivi yapılandırılmamış. FILM_CHANNEL_ID ayarını kontrol et.")
     query = " ".join(message.command[1:]).strip()
-    status = await message.reply_text("🔎 Katalogda aranıyor...")
+    status = await message.reply_text("🔎 TMDB kataloğunda aranıyor...")
     endpoint = "/search/movie" if media_type == "movie" else "/search/tv"
-    data = await _tmdb(endpoint, {"query": query, "page": 1, "include_adult": "false"})
+    data = await film_archive.tmdb(endpoint, {"query": query, "page": 1, "include_adult": "false"})
     results = (data or {}).get("results", [])[:8]
     if not results:
-        return await status.edit_text("Sonuç bulunamadı. Başka bir isim deneyin.")
-
-    buttons = []
+        return await status.edit_text("Sonuç bulunamadı. Başka bir isim dene.")
+    rows = []
     for item in results:
-        title = item.get("title") if media_type == "movie" else item.get("name")
-        title = title or "İsimsiz içerik"
-        label = f"{title[:38]} · {_year(item, media_type)}"
-        buttons.append([InlineKeyboardButton(
-            label,
+        title = _title(item, media_type)
+        year = _year(item, media_type)
+        rows.append([types.InlineKeyboardButton(
+            f"{title[:38]} · {year or 'Yıl yok'}",
             callback_data=f"catalog:{media_type}:{item['id']}"
         )])
-    await status.edit_text(
-        "Bulunan içerikler (katalog bilgisi):\n\nBirini seç:",
-        reply_markup=InlineKeyboardMarkup(buttons),
-    )
+    await status.edit_text("Bir film veya dizi seç:", reply_markup=types.InlineKeyboardMarkup(rows))
 
 
-@app.on_message(filters.command(["film"]) & filters.group & ~app.bl_users)
-async def film_search(_, message: types.Message):
+@app.on_message(filters.command("film") & filters.group & ~app.bl_users)
+async def film_search(_, message):
     await _search(message, "movie")
 
 
-@app.on_message(filters.command(["dizi"]) & filters.group & ~app.bl_users)
-async def series_search(_, message: types.Message):
+@app.on_message(filters.command("dizi") & filters.group & ~app.bl_users)
+async def series_search(_, message):
     await _search(message, "tv")
 
 
-@app.on_callback_query(filters.regex(r"^catalog:(movie|tv):\d+$") & ~app.bl_users)
-async def catalog_select(_, query: types.CallbackQuery):
-    try:
-        _, media_type, item_id = query.data.split(":", 2)
-    except ValueError:
-        return await query.answer("Geçersiz seçim.", show_alert=True)
-
-    await query.answer("İçerik bilgisi alınıyor...")
-    endpoint = f"/{'movie' if media_type == 'movie' else 'tv'}/{item_id}"
-    data = await _tmdb(endpoint, {})
-    if not data:
-        return await query.message.edit_text("İçerik bilgisi alınamadı.")
-
-    title = data.get("title") if media_type == "movie" else data.get("name")
-    title = title or "İsimsiz içerik"
-    date = _year(data, media_type)
-    overview = data.get("overview") or "Açıklama bulunmuyor."
-    if len(overview) > 900:
-        overview = overview[:897] + "..."
-
+async def _show_archive_choices(message, media_type, data):
+    title = _title(data, media_type)
+    year = _year(data, media_type)
+    matches = await film_archive.find_matches(title, year)
+    if not matches:
+        return await message.edit_text(
+            f"🎞 <b>{html.escape(title)}</b> ({year or 'Yıl bilinmiyor'})\n\n"
+            "Bu içerik özel arşivde eşleşmedi. Arşive eklendikten sonra /filmscan çalıştır."
+        )
+    rows = []
+    for record in matches:
+        archive_title = record.get("title", "Video")
+        score = record.get("_match_score")
+        exact = record.get("title_norm") == __import__("anony.core.film_archive", fromlist=["normalize_title"]).normalize_title(title)
+        label = f"▶ {archive_title[:38]}"
+        if record.get("year"):
+            label += f" ({record['year']})"
+        rows.append([types.InlineKeyboardButton(
+            label[:60],
+            callback_data=f"filmplay:{media_type}:{data['id']}:{record['message_id']}"
+        )])
+        if exact and len(matches) == 1:
+            await film_archive.save_mapping(media_type, data["id"], record, title, year)
     poster = data.get("poster_path")
     caption = (
-        f"<b>{title}</b> ({date})\n\n{overview}\n\n"
-        "<b>Oynatma:</b> Bu katalog kaydı doğrudan video içermez. "
-        "Sahip olduğun veya yayınlama iznin bulunan doğrudan MP4/HLS (.m3u8) "
-        "yayın bağlantısını şu komutla başlatabilirsin:\n"
-        "<code>/vplay https://.../stream.m3u8</code>\n\n"
-        "Web sayfası adresi değil, doğrudan ve yetkili yayın bağlantısı gerekir."
+        f"🎬 <b>{html.escape(title)}</b> ({year or 'Yıl bilinmiyor'})\n\n"
+        f"{html.escape((data.get('overview') or 'Açıklama bulunmuyor.')[:700])}\n\n"
+        "Arşivde bulunan video sürümünü seç:"
     )
+    keyboard = types.InlineKeyboardMarkup(rows)
     if poster:
         try:
-            return await query.message.edit_media(
-                media=types.InputMediaPhoto(f"{TMDB_IMAGE}{poster}", caption=caption)
-            )
+            await message.reply_photo(f"{TMDB_IMAGE}{poster}", caption=caption, reply_markup=keyboard)
+            return await message.delete()
         except Exception:
             pass
-    await query.message.edit_text(caption, disable_web_page_preview=True)
+    await message.edit_text(caption, reply_markup=keyboard)
+
+
+@app.on_callback_query(filters.regex(r"^catalog:(movie|tv):\d+$") & ~app.bl_users)
+async def catalog_select(_, query):
+    _, media_type, item_id = query.data.split(":", 2)
+    await query.answer("Katalog ve arşiv eşleştiriliyor...")
+    endpoint = f"/{'movie' if media_type == 'movie' else 'tv'}/{item_id}"
+    data = await film_archive.tmdb(endpoint)
+    if not data:
+        return await query.message.edit_text("TMDB bilgisi alınamadı.")
+    await _show_archive_choices(query.message, media_type, data)
+
+
+@app.on_callback_query(filters.regex(r"^filmplay:(movie|tv):\d+:\d+$") & ~app.bl_users)
+async def film_play_callback(_, query):
+    if query.message.chat.type not in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP):
+        return await query.answer("Bu işlem grup sohbetinde kullanılabilir.", show_alert=True)
+    _, media_type, tmdb_id, archive_message_id = query.data.split(":")
+    await query.answer("Video hazırlanıyor...")
+    status = await app.send_message(query.message.chat.id, "⏬ Arşiv videosu hazırlanıyor...")
+    try:
+        details = await film_archive.tmdb(
+            f"/{'movie' if media_type == 'movie' else 'tv'}/{tmdb_id}"
+        )
+        if not details:
+            return await status.edit_text("TMDB bilgisi alınamadı.")
+        title = _title(details, media_type)
+        year = _year(details, media_type)
+        mapping_record = await film_archive.collection.find_one({
+            "channel_id": config.FILM_CHANNEL_ID, "message_id": int(archive_message_id)
+        })
+        if not mapping_record:
+            return await status.edit_text("Arşiv videosu bulunamadı. /filmscan komutunu çalıştır.")
+        if not db.get_client:
+            return await status.edit_text("Asistan oturumu hazır değil.")
+        assistant = userbot.one
+        if not assistant:
+            return await status.edit_text("SESSION1 yapılandırılmamış.")
+        chat = await app.get_chat(query.message.chat.id)
+        try:
+            member = await app.get_chat_member(chat.id, assistant.me.id)
+        except Exception:
+            member = None
+        if not member:
+            invite = chat.username or chat.invite_link
+            if not invite:
+                invite = await app.export_chat_invite_link(chat.id)
+            try:
+                await assistant.join_chat(invite)
+            except Exception as exc:
+                if "USER_ALREADY_PARTICIPANT" not in str(exc).upper():
+                    raise
+        path, record = await film_archive.download(archive_message_id, "one")
+        duration = int(record.get("duration") or 0)
+        if duration > config.DURATION_LIMIT:
+            return await status.edit_text(
+                f"Video süre sınırını aşıyor ({config.DURATION_LIMIT // 60} dakika)."
+            )
+        media = Media(
+            id=f"film_{archive_message_id}",
+            duration=time.strftime("%H:%M:%S" if duration >= 3600 else "%M:%S", time.gmtime(duration)),
+            duration_sec=duration,
+            file_path=path,
+            message_id=status.id,
+            title=title[:100],
+            url=f"TMDB:{tmdb_id}",
+            user=query.from_user.mention if query.from_user else "Kullanıcı",
+            video=True,
+        )
+        position = queue.add(chat.id, media)
+        if position != 0 or await db.get_call(chat.id):
+            return await status.edit_text(
+                f"➕ <b>{html.escape(title)}</b> kuyruğa eklendi. Sıra: {position}"
+            )
+        await anon.play_media(chat.id, status, media)
+        try:
+            await film_archive.save_mapping(media_type, tmdb_id, record, title, year)
+        except Exception:
+            pass
+    except Exception as exc:
+        from anony import logger
+        logger.exception("Film playback failed.")
+        await status.edit_text(f"Yayın başlatılamadı: {html.escape(str(exc)[:250])}")
+
+
+@app.on_message(filters.command("filmscan") & filters.user(config.OWNER_ID))
+async def filmscan_command(_, message):
+    status = await message.reply_text("🔎 Özel film arşivi taranıyor...")
+    try:
+        scanned, indexed = await film_archive.scan_history()
+        total = await film_archive.stats()
+        await status.edit_text(
+            "✅ <b>Arşiv taraması tamamlandı.</b>\n"
+            f"Kontrol edilen mesaj: <code>{scanned}</code>\n"
+            f"Video kaydı bulunan mesaj: <code>{indexed}</code>\n"
+            f"MongoDB toplam video kaydı: <code>{total}</code>"
+        )
+    except Exception as exc:
+        await status.edit_text(f"❌ Tarama başarısız: <code>{type(exc).__name__}</code>")
+
+
+@app.on_message(filters.command("filmstats") & filters.user(config.OWNER_ID))
+async def filmstats_command(_, message):
+    total = await film_archive.stats()
+    await message.reply_text(f"🎞 Arşivde kayıtlı video: <code>{total}</code>")
