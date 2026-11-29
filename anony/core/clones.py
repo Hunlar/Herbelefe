@@ -271,6 +271,8 @@ class CloneManager:
                 "<b>Yardım / Komutlar</b>\\n\\n"
                 "/play şarkı adı veya bağlantı - Müzik oynat\\n"
                 "/vplay şarkı adı veya bağlantı - Video oynat\\n"
+                "/film film adı - Film arşivinde ara ve oynat\\n"
+                "/dizi dizi adı - Dizi arşivinde ara ve oynat\\n"
                 "/pause - Duraklat\\n"
                 "/resume - Devam ettir\\n"
                 "/skip - Sonraki parça\\n"
