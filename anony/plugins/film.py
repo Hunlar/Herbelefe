@@ -48,7 +48,7 @@ async def _search(message, media_type):
     await status.edit_text("Bir film veya dizi seç:", reply_markup=types.InlineKeyboardMarkup(rows))
 
 
-@app.on_message(filters.command("film") & filters.group & ~app.bl_users)
+@app.on_message(filters.command("film_old") & filters.group & ~app.bl_users)
 async def film_search(_, message):
     await _search(message, "movie")
 
