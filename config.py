@@ -11,6 +11,22 @@ class Config:
         self.BOT_TOKEN = getenv("BOT_TOKEN")
         self.MONGO_URL = getenv("MONGO_URL")
 
+        # Cloudflare R2 shared media cache (S3-compatible).
+        self.R2_ACCOUNT_ID = getenv("R2_ACCOUNT_ID")
+        self.R2_ACCESS_KEY_ID = getenv("R2_ACCESS_KEY_ID")
+        self.R2_SECRET_ACCESS_KEY = getenv("R2_SECRET_ACCESS_KEY")
+        self.R2_BUCKET_NAME = getenv("R2_BUCKET_NAME", "eltilerfilm-cache")
+        self.R2_ENDPOINT = (
+            f"https://{self.R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+            if self.R2_ACCOUNT_ID else None
+        )
+        self.R2_ENABLED = all((
+            self.R2_ACCOUNT_ID,
+            self.R2_ACCESS_KEY_ID,
+            self.R2_SECRET_ACCESS_KEY,
+            self.R2_BUCKET_NAME,
+        ))
+
         self.LOGGER_ID = int(getenv("LOGGER_ID", 0))
         self.OWNER_ID = int(getenv("OWNER_ID", 0))
 
