@@ -117,14 +117,13 @@ class FilmCatalog:
                 continue
             title = record["_display_title"]
             base = _franchise_base(title)
-            key_title = base or title
-            key = normalize(key_title)
             year = record.get("year")
-            # Same title/year files are versions of one movie, not separate entries.
-            identity = (key, year if not base else None)
+            # Group only alternate files of the exact same title/year.
+            identity = (normalize(title), year)
             group = groups.setdefault(identity, {
-                "kind": "movie", "key": _key(key_title), "title": key_title,
-                "records": [], "franchise": bool(base), "latest_id": 0,
+                "kind": "movie", "key": _key(title + (f"-{year}" if year else "")),
+                "title": title, "records": [], "franchise_base": base,
+                "latest_id": 0,
             })
             group["records"].append(record)
             group["latest_id"] = max(group["latest_id"], int(record.get("message_id") or 0))
@@ -133,13 +132,20 @@ class FilmCatalog:
     def _franchise_groups(self, movie_groups):
         franchises = defaultdict(list)
         for group in movie_groups:
-            if group["franchise"]:
-                franchises[group["key"]].append(group)
+            base = group.get("franchise_base")
+            if base:
+                franchises[normalize(base)].append(group)
+        # Include the first instalment when its title is exactly the franchise base.
+        for base_key in list(franchises):
+            for group in movie_groups:
+                if normalize(group["title"]) == base_key and group not in franchises[base_key]:
+                    franchises[base_key].append(group)
         result = []
-        for key, films in franchises.items():
+        for base_key, films in franchises.items():
             if len(films) < 2:
                 continue
-            title = films[0]["title"]
+            key = _key(base_key)
+            title = next((group.get("franchise_base") for group in films if group.get("franchise_base")), films[0]["title"])
             records = [record for film in films for record in film["records"]]
             result.append({
                 "kind": "franchise", "key": key, "title": title,
@@ -171,9 +177,10 @@ class FilmCatalog:
         franchises = self._franchise_groups(movies)
         series = self._series_groups(records)
         if category == "movie":
-            franchise_keys = {item["key"] for item in franchises}
-            selected = [item for item in movies if not item["franchise"]]
-            # A franchise-like title with only one instalment remains a normal movie.
+            franchise_movie_keys = {
+                film["key"] for franchise in franchises for film in franchise["films"]
+            }
+            selected = [item for item in movies if item["key"] not in franchise_movie_keys]
             selected.sort(key=lambda item: item["latest_id"], reverse=True)
         elif category == "series":
             selected = series
