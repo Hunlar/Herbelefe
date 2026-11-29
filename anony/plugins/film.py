@@ -1,13 +1,11 @@
 """TMDB film/series search with private Telegram archive playback."""
 import html
 import time
-from pathlib import Path
 
 from pyrogram import filters, types, enums, errors
 
 from anony import anon, app, config, db, film_archive, queue, userbot
 from anony.helpers import Media
-from anony.helpers._play import checkUB
 
 TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
 
