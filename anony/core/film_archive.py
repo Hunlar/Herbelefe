@@ -258,7 +258,18 @@ class FilmArchive:
         cache_key = f"films/{config.FILM_CHANNEL_ID}/{int(message_id)}{ext}"
 
         async with lock:
+            # Enforce the same 2 GiB cap for every source, including R2 cache hits.
+            if size and size > config.DOWNLOAD_LIMIT_BYTES:
+                raise RuntimeError(
+                    f"Video {size / (1024 * 1024):.0f} MB; indirme sınırı "
+                    f"{config.DOWNLOAD_LIMIT_MB} MB. R2, Heroku geçici disk sınırını kaldırmaz."
+                )
             if target.exists() and target.stat().st_size > 0:
+                if target.stat().st_size > config.DOWNLOAD_LIMIT_BYTES:
+                    raise RuntimeError(
+                        f"Video {target.stat().st_size / (1024 * 1024):.0f} MB; indirme sınırı "
+                        f"{config.DOWNLOAD_LIMIT_MB} MB."
+                    )
                 return str(target), record
 
             # Shared R2 cache: a hit avoids downloading the same Telegram media
@@ -270,6 +281,11 @@ class FilmArchive:
                             Bucket=config.R2_BUCKET_NAME, Key=cache_key
                         )
                         expected_size = int(head.get("ContentLength") or size or 0)
+                        if expected_size and expected_size > config.DOWNLOAD_LIMIT_BYTES:
+                            raise RuntimeError(
+                                f"Video {expected_size / (1024 * 1024):.0f} MB; indirme sınırı "
+                                f"{config.DOWNLOAD_LIMIT_MB} MB."
+                            )
                         free_bytes = shutil.disk_usage(folder).free
                         if expected_size and free_bytes < expected_size + 128 * 1024 * 1024:
                             raise RuntimeError(
@@ -297,12 +313,7 @@ class FilmArchive:
             else:
                 logger.warning("Cloudflare R2 ayarları eksik; film önbelleği devre dışı.")
 
-            # Telegram fallback. R2 does not remove Heroku's temporary disk limit.
-            if size and size > config.DOWNLOAD_LIMIT_BYTES:
-                raise RuntimeError(
-                    f"Video {size / (1024 * 1024):.0f} MB; indirme sınırı "
-                    f"{config.DOWNLOAD_LIMIT_MB} MB. R2, Heroku geçici disk sınırını kaldırmaz."
-                )
+            # Telegram fallback. The shared size cap was enforced before cache lookup.
             free_bytes = shutil.disk_usage(folder).free
             if size and free_bytes < size + 128 * 1024 * 1024:
                 raise RuntimeError(
