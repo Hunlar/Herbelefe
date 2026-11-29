@@ -93,7 +93,7 @@ class FilmCatalog:
             return []
         records = [doc async for doc in film_archive.collection.find(
             {"channel_id": config.FILM_CHANNEL_ID}
-        ).sort("message_id", -1).limit(10000)]
+        ).sort("message_id", -1).limit(5000)]
         changed = []
         for record in records:
             title = display_title(record)
