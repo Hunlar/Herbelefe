@@ -23,7 +23,7 @@ class Config:
         self.DOWNLOAD_LIMIT_MB = int(getenv("DOWNLOAD_LIMIT_MB", 2048))
         self.DOWNLOAD_LIMIT_BYTES = self.DOWNLOAD_LIMIT_MB * 1024 * 1024
 
-        self.SESSION1 = getenv("SESSION", None)
+        self.SESSION1 = getenv("SESSION1") or getenv("SESSION", None)
         self.SESSION2 = getenv("SESSION2", None)
         self.SESSION3 = getenv("SESSION3", None)
 
