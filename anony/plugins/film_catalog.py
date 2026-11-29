@@ -30,7 +30,7 @@ def _page_keyboard(category, page, records, has_more):
         title = display_title(record)
         year = record.get("year")
         if category == "series":
-            label = f"📺 {(record.get("series_title") or title)[:28]} · {record.get("season") or 0}. Sezon {record.get("episode") or 0}. Bölüm"
+            label = f"📺 {(record.get('series_title') or title)[:28]} · {record.get('season') or 0}. Sezon {record.get('episode') or 0}. Bölüm"
         else:
             label = f"🎬 {title[:48]}" + (f" ({year})" if year else "")
         rows.append([types.InlineKeyboardButton(
@@ -290,7 +290,7 @@ def register_clone(client):
 async def film_catalog_command_clone(client, message):
     if not config.FILM_CHANNEL_ID:
         return await message.reply_text("Film arşivi için FILM_CHANNEL_ID ayarı gerekli.")
-    await _show_page(message, 0, edit=False)
+    await _show_menu(message, edit=False)
 
 
 for _clone in list(clones.clients.values()):
