@@ -7,7 +7,7 @@ import asyncio
 import signal
 import importlib
 
-from anony import (anon, app, clones, config, db, logger,
+from anony import (anon, app, clones, config, db, film_archive, logger,
                    stop, thumb, userbot, yt)
 from anony.plugins import all_modules
 
