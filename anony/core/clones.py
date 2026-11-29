@@ -292,7 +292,7 @@ class CloneManager:
                 "/queue - Sırayı göster\\n"
                 "/stop - Yayını durdur",
                 reply_markup=types.InlineKeyboardMarkup([
-                    [types.InlineKeyboardButton("🎬 Film Arşivi", callback_data="fc:info")]
+                    [types.InlineKeyboardButton("🎬 Sancak Box", callback_data="fc:info")]
                 ]),
             )
 
