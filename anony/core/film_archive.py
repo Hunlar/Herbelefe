@@ -14,6 +14,7 @@ from pathlib import Path
 import aiohttp
 from pyrogram import filters
 from pyrogram.handlers import MessageHandler
+from gridfs.asynchronous import AsyncGridFSBucket
 
 from anony import config, db, logger, userbot
 
@@ -57,18 +58,31 @@ def _media_details(message):
 
 def _clean_title(message, media):
     raw = (message.caption or "").strip() or (media.get("file_name") or "").strip()
-    raw = re.sub(r"https?://\S+", " ", raw)
+    raw = re.sub(r"https?://\\S+", " ", raw)
     raw = re.sub(r"@[A-Za-z0-9_]+", " ", raw)
-    raw = re.sub(r"\s+", " ", raw).strip()
+    raw = re.sub(r"\\s+", " ", raw).strip()
     return raw[:300] or "Başlıksız video"
 
 
 class FilmArchive:
     def __init__(self):
         self.collection = db.db.film_archive
+        self.cache_bucket = AsyncGridFSBucket(db.db, bucket_name="film_media_cache")
         self.mappings = db.db.film_mappings
         self._scan_lock = asyncio.Lock()
+        # Pyrogram writes to <target>.temp before renaming. A shared lock prevents
+        # SESSION1 and SESSION2 (or two clone callbacks) colliding on that path.
+        self._download_locks = {}
+        self._download_locks_guard = asyncio.Lock()
         self._started = False
+
+    async def _download_lock(self, message_id):
+        async with self._download_locks_guard:
+            lock = self._download_locks.get(int(message_id))
+            if lock is None:
+                lock = asyncio.Lock()
+                self._download_locks[int(message_id)] = lock
+            return lock
 
     async def tmdb(self, path, params=None):
         if not config.TMDB_API_KEY:
@@ -229,16 +243,76 @@ class FilmArchive:
         folder = Path("downloads")
         folder.mkdir(parents=True, exist_ok=True)
         target = (folder / f"film_{record['message_id']}_{record.get('file_unique_id') or 'media'}{ext}").resolve()
-        if target.exists() and target.stat().st_size > 0:
-            return str(target), record
-        source = await client.get_messages(config.FILM_CHANNEL_ID, int(message_id))
-        if not source or not (source.video or source.document):
-            raise RuntimeError("Asistan arşiv videosuna erişemedi.")
-        result = await source.download(file_name=str(target))
-        path = Path(result or target)
-        if not path.exists() or path.stat().st_size == 0:
-            raise RuntimeError("Video indirildi görünmesine rağmen dosya bulunamadı.")
-        return str(path), record
+        lock = await self._download_lock(message_id)
+        cache_key = f"telegram:{config.FILM_CHANNEL_ID}:{int(message_id)}"
+        async with lock:
+            if target.exists() and target.stat().st_size > 0:
+                return str(target), record
+            # MongoDB GridFS is the durable shared cache; local Heroku files are disposable.
+            cached = await self.cache_bucket.find({"filename": cache_key}).to_list(length=1)
+            if cached:
+                grid_out = await self.cache_bucket.open_download_stream(cached[0]["_id"])
+                try:
+                    with target.open("wb") as output:
+                        while True:
+                            chunk = await grid_out.readchunk()
+                            if not chunk:
+                                break
+                            output.write(chunk)
+                finally:
+                    await grid_out.close()
+                if target.exists() and target.stat().st_size > 0:
+                    await self.collection.update_one(
+                        {"channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)},
+                        {"$set": {"cache_backend": "mongodb_gridfs", "cache_file_id": cached[0]["_id"]}},
+                    )
+                    return str(target), record
+                target.unlink(missing_ok=True)
+            # Remove only a stale partial file while holding the per-message lock.
+            temp = Path(str(target) + ".temp")
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove stale film download temp file: %s", temp)
+            source = await client.get_messages(config.FILM_CHANNEL_ID, int(message_id))
+            if not source or not (source.video or source.document):
+                raise RuntimeError("Asistan arşiv videosuna erişemedi.")
+            try:
+                result = await source.download(file_name=str(target))
+                path = Path(result or target)
+                if not path.exists() or path.stat().st_size == 0:
+                    raise RuntimeError("Video indirildi görünmesine rağmen dosya bulunamadı.")
+                # Persist the first successful download so SESSION1/SESSION2 and
+                # future Heroku restarts reuse the same GridFS object.
+                try:
+                    upload = self.cache_bucket.open_upload_stream(
+                        cache_key,
+                        metadata={
+                            "channel_id": int(config.FILM_CHANNEL_ID),
+                            "message_id": int(message_id),
+                            "file_size": path.stat().st_size,
+                        },
+                    )
+                    with path.open("rb") as source_file:
+                        while True:
+                            chunk = source_file.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            await upload.write(chunk)
+                    await upload.close()
+                    await self.collection.update_one(
+                        {"channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)},
+                        {"$set": {"cache_backend": "mongodb_gridfs", "cache_file_id": upload._id}},
+                    )
+                except Exception:
+                    logger.exception("Could not persist film %s in MongoDB GridFS; local playback can continue.", message_id)
+                return str(path), record
+            except Exception:
+                try:
+                    temp.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                raise
 
 
 film_archive = FilmArchive()

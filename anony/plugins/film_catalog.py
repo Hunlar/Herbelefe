@@ -24,28 +24,48 @@ def _info_text():
     )
 
 
-def _page_keyboard(page, records, has_more):
+def _page_keyboard(category, page, records, has_more):
     rows = []
     for record in records:
         title = display_title(record)
         year = record.get("year")
-        label = f"🎬 {title[:48]}" + (f" ({year})" if year else "")
+        if category == "series":
+            label = f"📺 {(record.get('series_title') or title)[:28]} · {record.get('season') or 0}. Sezon {record.get('episode') or 0}. Bölüm"
+        else:
+            label = f"🎬 {title[:48]}" + (f" ({year})" if year else "")
         rows.append([types.InlineKeyboardButton(
-            label[:60], callback_data=f"fc:item:{record['message_id']}:{page}"
+            label[:60], callback_data=f"fc:item:{record['message_id']}:{category}:{page}"
         )])
     nav = []
     if page > 0:
-        nav.append(types.InlineKeyboardButton("⬅️ Önceki", callback_data=f"fc:list:{page-1}"))
+        nav.append(types.InlineKeyboardButton("⬅️ Önceki", callback_data=f"fc:list:{category}:{page-1}"))
     if has_more:
-        nav.append(types.InlineKeyboardButton("Sonraki ➡️", callback_data=f"fc:list:{page+1}"))
+        nav.append(types.InlineKeyboardButton("Sonraki ➡️", callback_data=f"fc:list:{category}:{page+1}"))
     if nav:
         rows.append(nav)
     rows.append([types.InlineKeyboardButton("ℹ️ Nasıl kullanılır?", callback_data="fc:info")])
     return types.InlineKeyboardMarkup(rows)
 
 
-async def _show_page(message, page=0, edit=True):
-    records, has_more, total = await film_catalog.page(page, PAGE_SIZE)
+async def _show_menu(message, edit=True):
+    keyboard = types.InlineKeyboardMarkup([[
+        types.InlineKeyboardButton("🎞️ Filmler", callback_data="fc:list:movie:0"),
+        types.InlineKeyboardButton("📺 Diziler", callback_data="fc:list:series:0"),
+    ]])
+    text = "🎬 <b>Sancak Box</b>\n\nİzlemek istediğin kategoriyi seç:"
+    if edit:
+        try:
+            return await message.edit_text(text, reply_markup=keyboard)
+        except Exception:
+            try:
+                return await message.edit_caption(text, reply_markup=keyboard)
+            except Exception:
+                pass
+    return await message.reply_text(text, reply_markup=keyboard)
+
+
+async def _show_page(message, page=0, edit=True, category="movie"):
+    records, has_more, total = await film_catalog.page(category, page, PAGE_SIZE)
     if not records:
         text = (
             "🎬 <b>Sancak Box</b>\n\n"
@@ -59,7 +79,7 @@ async def _show_page(message, page=0, edit=True):
             f"<i>{total} video kayıtlı · {first}-{last} arası gösteriliyor</i>\n\n"
             "Oynatmak istediğin videoyu seç:"
         )
-    keyboard = _page_keyboard(page, records, has_more)
+    keyboard = _page_keyboard(category, page, records, has_more)
     if edit:
         try:
             return await message.edit_text(text, reply_markup=keyboard)
@@ -92,7 +112,7 @@ async def _show_item(message, message_id, page=0):
     )
     keyboard = types.InlineKeyboardMarkup([
         [types.InlineKeyboardButton("▶️ OYNAT", callback_data=f"fc:play:{message_id}")],
-        [types.InlineKeyboardButton("⬅️ Film listesine dön", callback_data=f"fc:list:{page}")],
+        [types.InlineKeyboardButton("⬅️ Film listesine dön", callback_data="fc:menu")],
     ])
     try:
         return await message.edit_text(caption, reply_markup=keyboard)
@@ -217,12 +237,15 @@ async def _callback(client, query, clone=False):
     if action == "info":
         await query.answer()
         return await query.message.reply_text(_info_text())
-    if action == "list" and len(data) == 3:
-        await query.answer("Arşiv listesi yükleniyor...")
-        return await _show_page(query.message, int(data[2]))
-    if action == "item" and len(data) == 4:
+    if action == "menu":
         await query.answer()
-        return await _show_item(query.message, int(data[2]), int(data[3]))
+        return await _show_menu(query.message)
+    if action == "list" and len(data) == 4:
+        await query.answer("Arşiv listesi yükleniyor...")
+        return await _show_page(query.message, int(data[3]), category=data[2])
+    if action == "item" and len(data) == 5:
+        await query.answer()
+        return await _show_item(query.message, int(data[2]), int(data[4]))
     if action == "play" and len(data) == 3:
         if clone:
             return await _play_clone(client, query, int(data[2]))
@@ -233,7 +256,7 @@ async def _callback(client, query, clone=False):
 async def film_catalog_command(_, message):
     if not config.FILM_CHANNEL_ID:
         return await message.reply_text("Gizli film arşivi ayarlanmamış. FILM_CHANNEL_ID değerini kontrol et.")
-    await _show_page(message, 0, edit=False)
+    await _show_menu(message, edit=False)
 
 
 @app.on_callback_query(filters.regex(r"^fc:") & ~app.bl_users)
@@ -267,7 +290,7 @@ def register_clone(client):
 async def film_catalog_command_clone(client, message):
     if not config.FILM_CHANNEL_ID:
         return await message.reply_text("Film arşivi için FILM_CHANNEL_ID ayarı gerekli.")
-    await _show_page(message, 0, edit=False)
+    await _show_menu(message, edit=False)
 
 
 for _clone in list(clones.clients.values()):
