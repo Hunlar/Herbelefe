@@ -103,3 +103,11 @@ async def _new_member(_, message: types.Message):
                 return
             await utils.send_log(message, True)
             await db.add_chat(message.chat.id)
+
+@app.on_message(filters.group, group=90)
+async def register_seen_group(_, message: types.Message):
+    """Register groups even when the bot was added before this update."""
+    if message.chat and message.chat.type in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP):
+        if not await db.is_chat(message.chat.id):
+            await db.add_chat(message.chat.id)
+
