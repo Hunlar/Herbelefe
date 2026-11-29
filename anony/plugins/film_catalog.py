@@ -165,6 +165,14 @@ async def _play_clone(client, query, message_id):
     })
     if not record:
         return await query.answer("Arşiv videosu bulunamadı. /filmscan çalıştırılmalı.", show_alert=True)
+    try:
+        await userbot.two.get_chat(config.FILM_CHANNEL_ID)
+    except Exception as exc:
+        logger.exception("SESSION2 cannot access the private film archive.")
+        return await query.answer(
+            "SESSION2 gizli film arşivine erişemiyor. SESSION2 hesabını arşiv kanalına ekleyip tekrar dene.",
+            show_alert=True,
+        )
     await query.answer("Klon için film hazırlanıyor...")
     status = await client.send_message(chat_id, "⏬ Film SESSION2 ile arşivden hazırlanıyor...")
     async with clones.lock:
