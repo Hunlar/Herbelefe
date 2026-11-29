@@ -7,7 +7,8 @@ from pyrogram import Client, filters, types, enums, errors
 from pyrogram.handlers import MessageHandler, CallbackQueryHandler
 from pytgcalls import PyTgCalls, types as call_types, exceptions
 
-from anony import app, config, db, lang, logger, userbot, yt
+from anony import app, config, db, film_archive, lang, logger, userbot, yt
+from anony.helpers import Track
 
 class CloneManager:
     """Runs BotFather-created clone bots on the same Heroku worker."""
@@ -60,12 +61,14 @@ class CloneManager:
         client.add_handler(MessageHandler(self.start_handler, filters.command("start")))
         client.add_handler(MessageHandler(self.new_member_handler, filters.new_chat_members))
         client.add_handler(MessageHandler(self.play_handler, filters.command(["play", "vplay", "video"])))
+        client.add_handler(MessageHandler(self.film_search_handler, filters.command(["film", "dizi"])))
         client.add_handler(MessageHandler(self.stop_handler, filters.command(["stop", "end"])))
         client.add_handler(MessageHandler(self.pause_handler, filters.command("pause")))
         client.add_handler(MessageHandler(self.resume_handler, filters.command("resume")))
         client.add_handler(MessageHandler(self.skip_handler, filters.command(["skip", "next"])))
         client.add_handler(MessageHandler(self.queue_handler, filters.command(["queue", "playing"])))
         client.add_handler(CallbackQueryHandler(self.control_handler, filters.regex(r"^clone:")))
+        client.add_handler(CallbackQueryHandler(self.film_callback_handler, filters.regex(r"^clonefilm:")))
         client.clone_id = bot_id
         await client.start()
         client.clone_username = info.get("username")
@@ -86,6 +89,119 @@ class CloneManager:
                 })
             except Exception:
                 logger.exception("Could not start clone bot %s", doc.get("username"))
+
+
+    async def film_search_handler(self, client, message):
+        if not self.calls or not config.SESSION2:
+            return await message.reply_text("Klon asistanı henüz yapılandırılmadı.")
+        if message.chat.type not in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP):
+            return await message.reply_text("Bu komutu grupta kullan.")
+        if len(message.command) < 2:
+            return await message.reply_text("Kullanım: /film film adı veya /dizi dizi adı")
+        if not config.TMDB_API_KEY or not config.FILM_CHANNEL_ID:
+            return await message.reply_text("TMDB_API_KEY veya FILM_CHANNEL_ID ayarı eksik.")
+        media_type = "movie" if message.command[0].lower() == "film" else "tv"
+        query = " ".join(message.command[1:])
+        status = await message.reply_text("🔎 TMDB kataloğunda aranıyor...")
+        endpoint = "/search/movie" if media_type == "movie" else "/search/tv"
+        data = await film_archive.tmdb(endpoint, {"query": query, "page": 1, "include_adult": "false"})
+        results = (data or {}).get("results", [])[:8]
+        if not results:
+            return await status.edit_text("Sonuç bulunamadı.")
+        rows = []
+        for result in results:
+            title = result.get("title") if media_type == "movie" else result.get("name")
+            date = result.get("release_date") if media_type == "movie" else result.get("first_air_date")
+            year = date[:4] if date else "Yıl yok"
+            rows.append([types.InlineKeyboardButton(
+                f"{(title or 'İsimsiz')[:38]} · {year}",
+                callback_data=f"clonefilm:catalog:{media_type}:{result['id']}"
+            )])
+        await status.edit_text("Bir film veya dizi seç:", reply_markup=types.InlineKeyboardMarkup(rows))
+
+    async def film_callback_handler(self, client, query):
+        parts = query.data.split(":")
+        if len(parts) == 4 and parts[1] == "catalog":
+            _, _, media_type, tmdb_id = parts
+            await query.answer("Arşivde aranıyor...")
+            endpoint = f"/{'movie' if media_type == 'movie' else 'tv'}/{tmdb_id}"
+            data = await film_archive.tmdb(endpoint)
+            if not data:
+                return await query.message.edit_text("TMDB bilgisi alınamadı.")
+            title = (data.get("title") if media_type == "movie" else data.get("name")) or "İsimsiz"
+            date = data.get("release_date") if media_type == "movie" else data.get("first_air_date")
+            year = int(date[:4]) if date and date[:4].isdigit() else None
+            matches = await film_archive.find_matches(title, year)
+            if not matches:
+                return await query.message.edit_text(f"<b>{title}</b> arşivde bulunamadı. Yönetici /filmscan çalıştırmalı.")
+            rows = []
+            for record in matches:
+                label = record.get("title", "Video")[:48]
+                if record.get("year"):
+                    label += f" ({record['year']})"
+                rows.append([types.InlineKeyboardButton(
+                    f"▶ {label}"[:60],
+                    callback_data=f"clonefilm:play:{media_type}:{tmdb_id}:{record['message_id']}"
+                )])
+            caption = f"🎬 <b>{title}</b> ({year or 'Yıl bilinmiyor'})\nArşivdeki video sürümünü seç:"
+            poster = data.get("poster_path")
+            if poster:
+                try:
+                    await query.message.reply_photo(
+                        f"https://image.tmdb.org/t/p/w500{poster}",
+                        caption=caption,
+                        reply_markup=types.InlineKeyboardMarkup(rows)
+                    )
+                    return await query.message.delete()
+                except Exception:
+                    pass
+            return await query.message.edit_text(caption, reply_markup=types.InlineKeyboardMarkup(rows))
+
+        if len(parts) == 5 and parts[1] == "play":
+            _, _, media_type, tmdb_id, archive_message_id = parts
+            if not config.SESSION2 or not self.calls:
+                return await query.answer("SESSION2 hazır değil.", show_alert=True)
+            chat_id = query.message.chat.id
+            if self.active_chat is not None and self.active_chat != chat_id:
+                return await query.answer("SESSION2 başka bir grupta yayında.", show_alert=True)
+            await query.answer("Video hazırlanıyor...")
+            status = await client.send_message(chat_id, "⏬ Film arşivden indiriliyor...")
+            async with self.lock:
+                try:
+                    details = await film_archive.tmdb(
+                        f"/{'movie' if media_type == 'movie' else 'tv'}/{tmdb_id}"
+                    )
+                    if not details:
+                        return await status.edit_text("TMDB bilgisi alınamadı.")
+                    title = (details.get("title") if media_type == "movie" else details.get("name")) or "İsimsiz"
+                    date = details.get("release_date") if media_type == "movie" else details.get("first_air_date")
+                    year = int(date[:4]) if date and date[:4].isdigit() else None
+                    path, record = await film_archive.download(archive_message_id, "two")
+                    duration = int(record.get("duration") or 0)
+                    if duration > config.DURATION_LIMIT:
+                        return await status.edit_text(f"Video süre sınırını aşıyor ({config.DURATION_LIMIT // 60} dakika).")
+                    track = Track(
+                        id=f"film_{archive_message_id}",
+                        title=title[:100],
+                        duration=time.strftime("%H:%M:%S" if duration >= 3600 else "%M:%S", time.gmtime(duration)),
+                        duration_sec=duration,
+                        file_path=path,
+                        url=f"TMDB:{tmdb_id}",
+                        thumbnail=(f"https://image.tmdb.org/t/p/w500{details['poster_path']}" if details.get("poster_path") else config.DEFAULT_THUMB),
+                        user=query.from_user.mention if query.from_user else "Kullanıcı",
+                        video=True,
+                    )
+                    item = {"client": client, "chat_id": chat_id, "track": track,
+                            "file_path": path, "video": True, "status": status,
+                            "requester": track.user}
+                    if self.active_chat == chat_id:
+                        self.pending.append(item)
+                        return await status.edit_text(f"➕ <b>{title}</b> klon yayın kuyruğuna eklendi.")
+                    await self._play_item(item)
+                    await film_archive.save_mapping(media_type, tmdb_id, record, title, year)
+                except Exception as exc:
+                    logger.exception("Clone film playback failed.")
+                    await status.edit_text(f"Film başlatılamadı: {str(exc)[:250]}")
 
     async def new_member_handler(self, client, message):
         if any(member.id == client.me.id for member in (message.new_chat_members or [])):
