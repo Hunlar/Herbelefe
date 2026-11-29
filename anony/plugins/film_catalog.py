@@ -247,6 +247,11 @@ async def film_catalog_info_callback(_, query):
     await query.message.reply_text(_info_text())
 
 
+async def film_catalog_callback_clone(client, query):
+    """Async Pyrogram callback wrapper for clone catalogue buttons."""
+    await _callback(client, query, clone=True)
+
+
 def register_clone(client):
     if getattr(client, "_film_catalog_registered", False):
         return
@@ -254,7 +259,7 @@ def register_clone(client):
         MessageHandler(film_catalog_command_clone, filters.command("film") & filters.group)
     )
     client.add_handler(
-        CallbackQueryHandler(lambda c, q: _callback(c, q, clone=True), filters.regex(r"^fc:"))
+        CallbackQueryHandler(film_catalog_callback_clone, filters.regex(r"^fc:"))
     )
     client._film_catalog_registered = True
 
