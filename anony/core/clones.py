@@ -62,7 +62,7 @@ class CloneManager:
         client.add_handler(MessageHandler(self.start_handler, filters.command("start")))
         client.add_handler(MessageHandler(self.new_member_handler, filters.new_chat_members))
         client.add_handler(MessageHandler(self.play_handler, filters.command(["play", "vplay", "video"])))
-        client.add_handler(MessageHandler(self.film_search_handler, filters.command(["film", "dizi", "hplay"])))
+        client.add_handler(MessageHandler(self.film_search_handler, filters.command(["dizi", "hplay"])))
         client.add_handler(MessageHandler(self.stop_handler, filters.command(["stop", "end"])))
         client.add_handler(MessageHandler(self.pause_handler, filters.command("pause")))
         client.add_handler(MessageHandler(self.resume_handler, filters.command("resume")))
@@ -74,6 +74,12 @@ class CloneManager:
         await client.start()
         client.clone_username = info.get("username")
         self.clients[bot_id] = client
+        try:
+            from anony.plugins.film_catalog import register_clone
+            register_clone(client)
+        except ImportError:
+            # Plugin modules are loaded after the initial clone boot.
+            pass
         logger.info("Clone bot started: @%s", info.get("username"))
         return client
 
