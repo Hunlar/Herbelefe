@@ -233,6 +233,12 @@ async def film_catalog_callback(client, query):
     await _callback(client, query, clone=False)
 
 
+@app.on_callback_query(filters.regex(r"^film_catalog_info$") & ~app.bl_users)
+async def film_catalog_info_callback(_, query):
+    await query.answer()
+    await query.message.reply_text(_info_text())
+
+
 def register_clone(client):
     if getattr(client, "_film_catalog_registered", False):
         return
