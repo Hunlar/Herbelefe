@@ -24,6 +24,44 @@ class CloneManager:
         self.lock = asyncio.Lock()
         self.collection = db.db.clones
 
+    async def broadcast_announcement(self, source_message, copy=True):
+        """Copy a main-bot announcement to groups registered to each clone."""
+        sent = failed = 0
+        async for entry in self.collection.database.clone_chats.find({}):
+            bot_id = int(entry.get("bot_id", 0))
+            chat_id = int(entry.get("chat_id", 0))
+            client = self.clients.get(bot_id)
+            if not client or not chat_id:
+                continue
+            try:
+                if copy:
+                    await client.copy_message(
+                        chat_id=chat_id,
+                        from_chat_id=source_message.chat.id,
+                        message_id=source_message.id,
+                    )
+                else:
+                    await client.forward_messages(
+                        chat_id=chat_id,
+                        from_chat_id=source_message.chat.id,
+                        message_ids=source_message.id,
+                    )
+                sent += 1
+                await asyncio.sleep(0.25)
+            except errors.FloodWait as wait:
+                await asyncio.sleep(wait.value + 1)
+                try:
+                    if copy:
+                        await client.copy_message(chat_id, source_message.chat.id, source_message.id)
+                    else:
+                        await client.forward_messages(chat_id, source_message.chat.id, source_message.id)
+                    sent += 1
+                except Exception:
+                    failed += 1
+            except Exception:
+                failed += 1
+        return sent, failed
+
     async def validate_token(self, token):
         timeout = aiohttp.ClientTimeout(total=15)
         async with aiohttp.ClientSession(timeout=timeout) as session:
