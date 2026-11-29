@@ -80,3 +80,6 @@ async def stop() -> None:
 
 from anony.core.clones import CloneManager
 clones = CloneManager()
+
+
+from anony.core.film_archive import film_archive
