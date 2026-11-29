@@ -78,8 +78,7 @@ async def stop() -> None:
 
     logger.info("Stopped.\n")
 
+from anony.core.film_archive import film_archive
+
 from anony.core.clones import CloneManager
 clones = CloneManager()
-
-
-from anony.core.film_archive import film_archive
