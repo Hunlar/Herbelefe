@@ -6,28 +6,28 @@ from anony import config, film_archive
 
 
 _EPISODE_PATTERNS = (
-    re.compile(r"(?i)^(?P<name>.+?)\\s*(?:s|season\\s*)(?P<season>\\d{1,2})\\s*[-_. ]*e(?:p(?:isode)?)?\\s*(?P<episode>\\d{1,3})\\b"),
-    re.compile(r"(?i)^(?P<name>.+?)\\s*(?P<season>\\d{1,2})\\s*\\.??\\s*sezon\\s*(?P<episode>\\d{1,3})\\s*\\.??\\s*b[oö]l[uü]m"),
-    re.compile(r"(?i)^(?P<name>.+?)\\s*(?P<season>\\d{1,2})\\s*x\\s*(?P<episode>\\d{1,3})\\b"),
+    re.compile(r"(?i)^(?P<name>.+?)\s*(?:s|season\s*)(?P<season>\d{1,2})\s*[-_. ]*e(?:p(?:isode)?)?\s*(?P<episode>\d{1,3})\b"),
+    re.compile(r"(?i)^(?P<name>.+?)\s*(?P<season>\d{1,2})\s*\.??\s*sezon\s*(?P<episode>\d{1,3})\s*\.??\s*b[oö]l[uü]m"),
+    re.compile(r"(?i)^(?P<name>.+?)\s*(?P<season>\d{1,2})\s*x\s*(?P<episode>\d{1,3})\b"),
 )
-_QUALITY = re.compile(r"(?i)\\b(480p|720p|750p|1080p|1440p|2160p|4k|bluray|web[- ]?dl|hdrip|x264|x265)\\b")
+_QUALITY = re.compile(r"(?i)\b(480p|720p|750p|1080p|1440p|2160p|4k|bluray|web[- ]?dl|hdrip|x264|x265)\b")
 _SEQUEL_SUFFIXES = (
-    re.compile(r"(?i)^(?P<base>.+?)\\s*[:：-]?\\s*(?:part|chapter|volume|vol\\.?|film)\\s*[0-9ivxlcdm]+$"),
-    re.compile(r"(?i)^(?P<base>.+?)\\s+(?P<number>[2-9]|[1-9][0-9]|ii|iii|iv|v|vi|vii|viii|ix|x)$"),
+    re.compile(r"(?i)^(?P<base>.+?)\s*[:：-]?\s*(?:part|chapter|volume|vol\.?|film)\s*[0-9ivxlcdm]+$"),
+    re.compile(r"(?i)^(?P<base>.+?)\s+(?P<number>[2-9]|[1-9][0-9]|ii|iii|iv|v|vi|vii|viii|ix|x)$"),
 )
 
 
 def normalize(value):
     value = (value or "").lower().replace("ı", "i").replace("ş", "s").replace("ğ", "g")
     value = value.replace("ü", "u").replace("ö", "o").replace("ç", "c")
-    value = re.sub(r"\\b(19|20)\\d{2}\\b", " ", value)
+    value = re.sub(r"\b(19|20)\d{2}\b", " ", value)
     value = _QUALITY.sub(" ", value)
     value = re.sub(r"[^a-z0-9]+", " ", value)
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 
 def classify_title(value):
-    title = re.sub(r"\\s+", " ", (value or "").strip())
+    title = re.sub(r"\s+", " ", (value or "").strip())
     for pattern in _EPISODE_PATTERNS:
         match = pattern.search(title)
         if match:
@@ -49,9 +49,9 @@ def _caption_title(value):
         return ""
     lines = [line.strip() for line in value.splitlines() if line.strip()]
     title = lines[0] if lines else value
-    title = re.sub(r"https?://\\S+", " ", title)
+    title = re.sub(r"https?://\S+", " ", title)
     title = re.sub(r"@[A-Za-z0-9_]+", " ", title)
-    return re.sub(r"\\s+", " ", title).strip(" -|")[:300]
+    return re.sub(r"\s+", " ", title).strip(" -|")[:300]
 
 
 def display_title(record):
@@ -71,8 +71,8 @@ def display_title(record):
 
 
 def _franchise_base(title):
-    clean = re.sub(r"\\(.*?\\)", " ", title or "")
-    clean = re.sub(r"\\b(19|20)\\d{2}\\b", " ", clean)
+    clean = re.sub(r"\(.*?\)", " ", title or "")
+    clean = re.sub(r"\b(19|20)\d{2}\b", " ", clean)
     clean = _QUALITY.sub(" ", clean).strip(" -_:")
     for pattern in _SEQUEL_SUFFIXES:
         match = pattern.match(clean)
