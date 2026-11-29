@@ -336,6 +336,13 @@ class FilmArchive:
                 path = Path(result or target)
                 if not path.exists() or path.stat().st_size == 0:
                     raise RuntimeError("Video indirildi görünmesine rağmen dosya bulunamadı.")
+                actual_size = path.stat().st_size
+                if actual_size > config.DOWNLOAD_LIMIT_BYTES:
+                    path.unlink(missing_ok=True)
+                    raise RuntimeError(
+                        f"İndirilen video {actual_size / (1024 * 1024):.0f} MB; "
+                        f"indirme sınırı {config.DOWNLOAD_LIMIT_MB} MB."
+                    )
 
                 # Upload to R2. A cache failure must not interrupt current playback.
                 if config.R2_ENABLED:
