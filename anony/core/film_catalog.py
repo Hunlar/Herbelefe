@@ -13,7 +13,7 @@ _EPISODE_PATTERNS = (
 _QUALITY = re.compile(r"(?i)\b(480p|720p|750p|1080p|1440p|2160p|4k|bluray|web[- ]?dl|hdrip|x264|x265)\b")
 _SEQUEL_SUFFIXES = (
     re.compile(r"(?i)^(?P<base>.+?)\s*[:：-]?\s*(?:part|chapter|volume|vol\.?|film)\s*[0-9ivxlcdm]+$"),
-    re.compile(r"(?i)^(?P<base>.+?)\s+(?P<number>[2-9]|[1-9][0-9]|ii|iii|iv|v|vi|vii|viii|ix|x)$"),
+    re.compile(r"(?i)^(?P<base>.+?)\s+(?P<number>[1-9]|[1-9][0-9]|ii|iii|iv|v|vi|vii|viii|ix|x)$"),
 )
 
 
@@ -187,7 +187,12 @@ class FilmCatalog:
         elif category == "franchise":
             selected = franchises
         elif category == "latest":
-            selected = movies + series
+            franchise_movie_keys = {
+                film["key"] for franchise in franchises for film in franchise["films"]
+            }
+            selected = [item for item in movies if item["key"] not in franchise_movie_keys]
+            selected.extend(franchises)
+            selected.extend(series)
             selected.sort(key=lambda item: item["latest_id"], reverse=True)
         else:
             selected = []
