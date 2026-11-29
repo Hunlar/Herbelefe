@@ -104,10 +104,10 @@ class CloneManager:
                     except Exception:
                         failed += 1
                         logger.exception("Clone announcement retry failed for bot=%s chat=%s", bot_id, chat_id)
-                except Exception:
+                except Exception as exc:
                     failed += 1
                     logger.exception("Clone announcement delivery failed for bot=%s chat=%s", bot_id, chat_id)
-                    if type(Exception).__name__ in ("ChatWriteForbidden", "PeerIdInvalid", "UserBannedInChannel"):
+                    if exc.__class__.__name__ in ("ChatWriteForbidden", "PeerIdInvalid", "UserBannedInChannel"):
                         await self.collection.database.clone_chats.delete_one(
                             {"bot_id": bot_id, "chat_id": chat_id}
                         )
