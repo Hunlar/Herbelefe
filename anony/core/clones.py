@@ -25,57 +25,99 @@ class CloneManager:
         self.collection = db.db.clones
 
     async def broadcast_announcement(self, source_message, copy=True):
-        """Republish an announcement from the main bot through every registered clone."""
+        """Republish one announcement to every registered clone group."""
         sent = failed = 0
-        async for entry in self.collection.database.clone_chats.find({}):
-            bot_id = int(entry.get("bot_id", 0))
-            chat_id = int(entry.get("chat_id", 0))
-            client = self.clients.get(bot_id)
-            if not client or not chat_id:
-                continue
-            try:
-                markup = source_message.reply_markup
-                if source_message.text:
-                    await client.send_message(
-                        chat_id, source_message.text,
-                        entities=source_message.entities,
-                        reply_markup=markup,
-                        disable_web_page_preview=not bool(source_message.web_page),
-                    )
-                else:
-                    media_path = await source_message.download()
-                    caption = source_message.caption or ""
-                    common = {
-                        "chat_id": chat_id,
-                        "caption": caption,
-                        "caption_entities": source_message.caption_entities,
-                        "reply_markup": markup,
-                    }
-                    if source_message.photo:
-                        await client.send_photo(photo=media_path, **common)
-                    elif source_message.video:
-                        await client.send_video(video=media_path, **common)
-                    elif source_message.animation:
-                        await client.send_animation(animation=media_path, **common)
-                    elif source_message.document:
-                        await client.send_document(document=media_path, **common)
-                    elif source_message.audio:
-                        await client.send_audio(audio=media_path, **common)
-                    elif source_message.voice:
-                        await client.send_voice(voice=media_path, **common)
-                    elif source_message.video_note:
-                        await client.send_video_note(chat_id, media_path)
+        media_path = None
+        has_media = any((
+            source_message.photo, source_message.video, source_message.animation,
+            source_message.document, source_message.audio, source_message.voice,
+            source_message.video_note,
+        ))
+        if has_media:
+            media_path = await source_message.download()
+            if not media_path:
+                return 0, len(self.clients)
+
+        try:
+            async for entry in self.collection.database.clone_chats.find({}):
+                bot_id = int(entry.get("bot_id", 0))
+                chat_id = int(entry.get("chat_id", 0))
+                client = self.clients.get(bot_id)
+                if not client or not chat_id:
+                    continue
+                try:
+                    markup = source_message.reply_markup
+                    if source_message.text:
+                        await client.send_message(
+                            chat_id, source_message.text,
+                            entities=source_message.entities,
+                            reply_markup=markup,
+                            disable_web_page_preview=not bool(source_message.web_page),
+                        )
                     else:
-                        raise ValueError("Bu duyuru türü klon bot tarafından yeniden yayınlanamıyor.")
-                sent += 1
-                await asyncio.sleep(0.25)
-            except errors.FloodWait as wait:
-                await asyncio.sleep(wait.value + 1)
-                failed += 1
-            except Exception:
-                logger.exception("Clone announcement delivery failed for bot=%s chat=%s", bot_id, chat_id)
-                failed += 1
-        return sent, failed
+                        caption = source_message.caption or ""
+                        common = {
+                            "chat_id": chat_id,
+                            "caption": caption,
+                            "caption_entities": source_message.caption_entities,
+                            "reply_markup": markup,
+                        }
+                        if source_message.photo:
+                            await client.send_photo(photo=media_path, **common)
+                        elif source_message.video:
+                            await client.send_video(video=media_path, **common)
+                        elif source_message.animation:
+                            await client.send_animation(animation=media_path, **common)
+                        elif source_message.document:
+                            await client.send_document(document=media_path, **common)
+                        elif source_message.audio:
+                            await client.send_audio(audio=media_path, **common)
+                        elif source_message.voice:
+                            await client.send_voice(voice=media_path, **common)
+                        elif source_message.video_note:
+                            await client.send_video_note(chat_id, media_path)
+                        else:
+                            raise ValueError("Bu duyuru türü klon bot tarafından yeniden yayınlanamıyor.")
+                    sent += 1
+                    await asyncio.sleep(0.25)
+                except errors.FloodWait as wait:
+                    await asyncio.sleep(wait.value + 1)
+                    try:
+                        if source_message.text:
+                            await client.send_message(
+                                chat_id, source_message.text,
+                                entities=source_message.entities,
+                                reply_markup=source_message.reply_markup,
+                                disable_web_page_preview=not bool(source_message.web_page),
+                            )
+                        elif source_message.photo:
+                            await client.send_photo(chat_id, media_path, caption=source_message.caption or "",
+                                                    caption_entities=source_message.caption_entities,
+                                                    reply_markup=source_message.reply_markup)
+                        elif source_message.video:
+                            await client.send_video(chat_id, media_path, caption=source_message.caption or "",
+                                                    caption_entities=source_message.caption_entities,
+                                                    reply_markup=source_message.reply_markup)
+                        else:
+                            raise RuntimeError("FloodWait sonrası bu medya türü yeniden denenemedi.")
+                        sent += 1
+                    except Exception:
+                        failed += 1
+                        logger.exception("Clone announcement retry failed for bot=%s chat=%s", bot_id, chat_id)
+                except Exception:
+                    failed += 1
+                    logger.exception("Clone announcement delivery failed for bot=%s chat=%s", bot_id, chat_id)
+                    if type(Exception).__name__ in ("ChatWriteForbidden", "PeerIdInvalid", "UserBannedInChannel"):
+                        await self.collection.database.clone_chats.delete_one(
+                            {"bot_id": bot_id, "chat_id": chat_id}
+                        )
+            return sent, failed
+        finally:
+            if media_path:
+                try:
+                    Path(media_path).unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("Could not remove temporary broadcast media: %s", media_path)
 
     async def validate_token(self, token):
         timeout = aiohttp.ClientTimeout(total=15)
