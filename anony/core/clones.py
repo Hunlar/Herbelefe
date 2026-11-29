@@ -290,7 +290,10 @@ class CloneManager:
                 "/resume - Devam ettir\\n"
                 "/skip - Sonraki parça\\n"
                 "/queue - Sırayı göster\\n"
-                "/stop - Yayını durdur"
+                "/stop - Yayını durdur",
+                reply_markup=types.InlineKeyboardMarkup([
+                    [types.InlineKeyboardButton("🎬 Film Arşivi", callback_data="fc:info")]
+                ]),
             )
 
         if len(message.command) > 1 and message.command[1] == "donate":
@@ -307,6 +310,7 @@ class CloneManager:
         rows = [
             [types.InlineKeyboardButton(text=text["add_me"], url=f"{clone_link}?startgroup=true")],
             [types.InlineKeyboardButton(text="🔴 🆘 " + text["help"], url=f"{clone_link}?start=help")],
+            [types.InlineKeyboardButton(text="🎬 Film Arşivi", callback_data="fc:info")],
             [types.InlineKeyboardButton(text="⭐ 50 Stars ile Bağış Yap", url=f"{main}?start=donate")],
             [
                 types.InlineKeyboardButton(text=text["channel"], url="https://t.me/sancakmain"),
