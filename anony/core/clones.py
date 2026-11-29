@@ -25,7 +25,7 @@ class CloneManager:
         self.collection = db.db.clones
 
     async def broadcast_announcement(self, source_message, copy=True):
-        """Copy a main-bot announcement to groups registered to each clone."""
+        """Republish an announcement from the main bot through every registered clone."""
         sent = failed = 0
         async for entry in self.collection.database.clone_chats.find({}):
             bot_id = int(entry.get("bot_id", 0))
@@ -34,31 +34,46 @@ class CloneManager:
             if not client or not chat_id:
                 continue
             try:
-                if copy:
-                    await client.copy_message(
-                        chat_id=chat_id,
-                        from_chat_id=source_message.chat.id,
-                        message_id=source_message.id,
+                markup = source_message.reply_markup
+                if source_message.text:
+                    await client.send_message(
+                        chat_id, source_message.text,
+                        entities=source_message.entities,
+                        reply_markup=markup,
+                        disable_web_page_preview=not bool(source_message.web_page),
                     )
                 else:
-                    await client.forward_messages(
-                        chat_id=chat_id,
-                        from_chat_id=source_message.chat.id,
-                        message_ids=source_message.id,
-                    )
+                    media_path = await source_message.download()
+                    caption = source_message.caption or ""
+                    common = {
+                        "chat_id": chat_id,
+                        "caption": caption,
+                        "caption_entities": source_message.caption_entities,
+                        "reply_markup": markup,
+                    }
+                    if source_message.photo:
+                        await client.send_photo(photo=media_path, **common)
+                    elif source_message.video:
+                        await client.send_video(video=media_path, **common)
+                    elif source_message.animation:
+                        await client.send_animation(animation=media_path, **common)
+                    elif source_message.document:
+                        await client.send_document(document=media_path, **common)
+                    elif source_message.audio:
+                        await client.send_audio(audio=media_path, **common)
+                    elif source_message.voice:
+                        await client.send_voice(voice=media_path, **common)
+                    elif source_message.video_note:
+                        await client.send_video_note(chat_id, media_path)
+                    else:
+                        raise ValueError("Bu duyuru türü klon bot tarafından yeniden yayınlanamıyor.")
                 sent += 1
                 await asyncio.sleep(0.25)
             except errors.FloodWait as wait:
                 await asyncio.sleep(wait.value + 1)
-                try:
-                    if copy:
-                        await client.copy_message(chat_id, source_message.chat.id, source_message.id)
-                    else:
-                        await client.forward_messages(chat_id, source_message.chat.id, source_message.id)
-                    sent += 1
-                except Exception:
-                    failed += 1
+                failed += 1
             except Exception:
+                logger.exception("Clone announcement delivery failed for bot=%s chat=%s", bot_id, chat_id)
                 failed += 1
         return sent, failed
 
