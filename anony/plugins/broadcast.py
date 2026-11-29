@@ -8,7 +8,7 @@ import asyncio
 
 from pyrogram import errors, filters, types
 
-from anony import app, db, lang
+from anony import app, db, lang, clones
 
 
 broadcasting = asyncio.Lock()
@@ -57,7 +57,9 @@ async def _broadcast(_, message: types.Message):
                 failed.write(f"{chat} - {ex}\n")
                 continue
 
+    clone_sent, clone_failed = await clones.broadcast_announcement(msg, copy=copy)
     text = message.lang["gcast_end"].format(count, ucount)
+    text += f"\n\n🤖 Klon botlara gönderilen: {clone_sent}\n⚠️ Klon bot gönderim hatası: {clone_failed}"
     if failed:
         failed.close()
         await message.reply_document(
