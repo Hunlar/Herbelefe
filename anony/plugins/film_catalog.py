@@ -52,7 +52,7 @@ async def _show_menu(message, edit=True):
         types.InlineKeyboardButton("🎞️ Filmler", callback_data="fc:list:movie:0"),
         types.InlineKeyboardButton("📺 Diziler", callback_data="fc:list:series:0"),
     ]])
-    text = "🎬 <b>Sancak Box</b>\\n\\nİzlemek istediğin kategoriyi seç:"
+    text = "🎬 <b>Sancak Box</b>\n\nİzlemek istediğin kategoriyi seç:"
     if edit:
         try:
             return await message.edit_text(text, reply_markup=keyboard)
