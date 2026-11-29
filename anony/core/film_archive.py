@@ -1,19 +1,39 @@
-"""Private Telegram film archive indexing.
+"""Telegram archive + TMDB matching service.
 
-The archive is read with SESSION1 (the original assistant account). SESSION2
-remains reserved for clone playback and is never substituted for SESSION1.
-Only metadata and Telegram message identifiers are stored in MongoDB; private
-channel links are never generated or shown to users.
+SESSION1 is exclusively the original bot's assistant. SESSION2 is exclusively
+the clone assistants' shared account. The private archive channel ID and message
+IDs are internal and are never rendered as public links.
 """
 import asyncio
+import difflib
 import re
+import time
 from datetime import datetime, timezone
+from pathlib import Path
 
+import aiohttp
 from pyrogram import filters
 from pyrogram.handlers import MessageHandler
-from pyrogram.enums import MessageMediaType
 
 from anony import config, db, logger, userbot
+
+TMDB_API = "https://api.themoviedb.org/3"
+TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
+VIDEO_EXTENSIONS = {".mp4", ".m4v", ".mkv", ".mov", ".webm", ".avi"}
+
+
+def normalize_title(value):
+    value = (value or "").lower().replace("ı", "i").replace("ş", "s").replace("ğ", "g")
+    value = value.replace("ü", "u").replace("ö", "o").replace("ç", "c")
+    value = re.sub(r"\b(19|20)\d{2}\b", " ", value)
+    value = re.sub(r"\b(720p|750p|1080p|2160p|4k|bluray|web[- ]?dl|hdrip|x264|x265)\b", " ", value)
+    value = re.sub(r"[^a-z0-9]+", " ", value)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def extract_year(value):
+    match = re.search(r"\b((?:19|20)\d{2})\b", value or "")
+    return int(match.group(1)) if match else None
 
 
 def _media_details(message):
@@ -21,14 +41,14 @@ def _media_details(message):
     if not media:
         return None
     mime_type = getattr(media, "mime_type", None) or ""
-    if message.document and not mime_type.startswith("video/"):
+    name = getattr(media, "file_name", None) or ""
+    if message.document and not (mime_type.startswith("video/") or Path(name).suffix.lower() in VIDEO_EXTENSIONS):
         return None
     return {
-        "file_id": getattr(media, "file_id", None),
         "file_unique_id": getattr(media, "file_unique_id", None),
         "file_size": getattr(media, "file_size", 0) or 0,
-        "mime_type": mime_type or ("video/mp4" if message.video else None),
-        "file_name": getattr(media, "file_name", None),
+        "mime_type": mime_type or "video/mp4",
+        "file_name": name,
         "duration": getattr(media, "duration", None),
         "width": getattr(media, "width", None),
         "height": getattr(media, "height", None),
@@ -36,32 +56,45 @@ def _media_details(message):
 
 
 def _clean_title(message, media):
-    text = (message.caption or "").strip()
-    if not text:
-        text = media.get("file_name") or ""
-    text = re.sub(r"https?://\S+", " ", text)
-    text = re.sub(r"@[A-Za-z0-9_]+", " ", text)
-    text = re.sub(r"\s+", " ", text).strip()
-    return text[:300] or "Başlıksız video"
+    raw = (message.caption or "").strip() or media.get("file_name") or ""
+    raw = re.sub(r"https?://\S+", " ", raw)
+    raw = re.sub(r"@[A-Za-z0-9_]+", " ", raw)
+    raw = re.sub(r"\s+", " ", raw).strip()
+    return raw[:300] or "Başlıksız video"
 
 
 class FilmArchive:
     def __init__(self):
         self.collection = db.db.film_archive
+        self.mappings = db.db.film_mappings
         self._scan_lock = asyncio.Lock()
         self._started = False
 
+    async def tmdb(self, path, params=None):
+        if not config.TMDB_API_KEY:
+            return None
+        query = dict(params or {})
+        query.update({"api_key": config.TMDB_API_KEY, "language": "tr-TR"})
+        timeout = aiohttp.ClientTimeout(total=20)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.get(f"{TMDB_API}{path}", params=query) as response:
+                if response.status != 200:
+                    logger.warning("TMDB request failed with HTTP %s.", response.status)
+                    return None
+                return await response.json()
+
     async def start(self):
         if self._started or not config.FILM_CHANNEL_ID:
+            if not config.FILM_CHANNEL_ID:
+                logger.warning("Film archive is disabled: FILM_CHANNEL_ID is empty.")
             return
         if not config.SESSION1 or not userbot.one:
             logger.warning("Film archive disabled: SESSION1 is not configured.")
             return
-        await self.collection.create_index(
-            [("channel_id", 1), ("message_id", 1)], unique=True
-        )
+        await self.collection.create_index([("channel_id", 1), ("message_id", 1)], unique=True)
+        await self.collection.create_index("title_norm")
         await self.collection.create_index("file_unique_id")
-        # One canonical indexer prevents duplicate updates and API traffic.
+        await self.mappings.create_index([("media_type", 1), ("tmdb_id", 1)], unique=True)
         userbot.one.add_handler(
             MessageHandler(self.on_new_message, filters.chat(config.FILM_CHANNEL_ID)),
             group=41,
@@ -81,23 +114,25 @@ class FilmArchive:
         self._started = True
 
     async def index_message(self, message):
-        if not message or message.chat.id != config.FILM_CHANNEL_ID:
+        if not message or not message.chat or message.chat.id != config.FILM_CHANNEL_ID:
             return False
         media = _media_details(message)
         if not media:
             return False
+        title = _clean_title(message, media)
         record = {
             "channel_id": message.chat.id,
             "message_id": message.id,
             "file_unique_id": media["file_unique_id"],
-            "file_id": media["file_id"],
             "file_size": media["file_size"],
             "mime_type": media["mime_type"],
             "file_name": media["file_name"],
             "duration": media["duration"],
             "width": media["width"],
             "height": media["height"],
-            "title": _clean_title(message, media),
+            "title": title,
+            "title_norm": normalize_title(title),
+            "year": extract_year(title),
             "caption": (message.caption or "")[:1000],
             "date": message.date,
             "indexed_at": datetime.now(timezone.utc),
@@ -117,7 +152,7 @@ class FilmArchive:
 
     async def scan_history(self):
         if not self._started:
-            raise RuntimeError("Film archive access is not ready; check FILM_CHANNEL_ID and SESSION1.")
+            raise RuntimeError("Arşiv erişimi hazır değil. FILM_CHANNEL_ID ve SESSION1 ayarlarını kontrol et.")
         async with self._scan_lock:
             scanned = indexed = 0
             async for message in userbot.one.get_chat_history(config.FILM_CHANNEL_ID):
@@ -129,7 +164,72 @@ class FilmArchive:
             return scanned, indexed
 
     async def stats(self):
-        return await self.collection.count_documents({})
+        return await self.collection.count_documents({"channel_id": config.FILM_CHANNEL_ID})
+
+    async def find_matches(self, title, year=None, limit=5):
+        norm = normalize_title(title)
+        if not norm:
+            return []
+        exact = [doc async for doc in self.collection.find({"title_norm": norm}).limit(30)]
+        if year:
+            exact_year = [doc for doc in exact if doc.get("year") == year]
+            if exact_year:
+                exact = exact_year
+        if exact:
+            return exact[:limit]
+        # Small private catalogue: fuzzy suggestions are manual only, never auto-played.
+        candidates = []
+        async for doc in self.collection.find({"channel_id": config.FILM_CHANNEL_ID}).limit(3000):
+            candidate = doc.get("title_norm") or ""
+            score = difflib.SequenceMatcher(None, norm, candidate).ratio()
+            if score >= 0.68 and (not year or not doc.get("year") or doc.get("year") == year):
+                doc["_match_score"] = score
+                candidates.append(doc)
+        candidates.sort(key=lambda row: row.get("_match_score", 0), reverse=True)
+        return candidates[:limit]
+
+    async def save_mapping(self, media_type, tmdb_id, record, title, year):
+        await self.mappings.update_one(
+            {"media_type": media_type, "tmdb_id": int(tmdb_id)},
+            {"$set": {
+                "media_type": media_type, "tmdb_id": int(tmdb_id),
+                "channel_id": record["channel_id"], "message_id": record["message_id"],
+                "title": title, "year": year, "updated_at": datetime.now(timezone.utc),
+            }},
+            upsert=True,
+        )
+
+    async def get_mapping(self, media_type, tmdb_id):
+        return await self.mappings.find_one({"media_type": media_type, "tmdb_id": int(tmdb_id)})
+
+    async def download(self, message_id, session_role="one"):
+        client = userbot.one if session_role == "one" else userbot.two
+        if not client:
+            raise RuntimeError("İlgili asistan oturumu yapılandırılmamış.")
+        record = await self.collection.find_one({
+            "channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)
+        })
+        if not record:
+            raise RuntimeError("Video arşiv kaydı bulunamadı. Önce /filmscan çalıştır.")
+        size = int(record.get("file_size") or 0)
+        if size and size > config.DOWNLOAD_LIMIT_BYTES:
+            raise RuntimeError(f"Video {config.DOWNLOAD_LIMIT_MB} MB indirme sınırını aşıyor.")
+        ext = Path(record.get("file_name") or "").suffix.lower()
+        if ext not in VIDEO_EXTENSIONS:
+            ext = ".mp4"
+        folder = Path("downloads")
+        folder.mkdir(parents=True, exist_ok=True)
+        target = (folder / f"film_{record['message_id']}_{record.get('file_unique_id') or 'media'}{ext}").resolve()
+        if target.exists() and target.stat().st_size > 0:
+            return str(target), record
+        source = await client.get_messages(config.FILM_CHANNEL_ID, int(message_id))
+        if not source or not (source.video or source.document):
+            raise RuntimeError("Asistan arşiv videosuna erişemedi.")
+        result = await source.download(file_name=str(target))
+        path = Path(result or target)
+        if not path.exists() or path.stat().st_size == 0:
+            raise RuntimeError("Video indirildi görünmesine rağmen dosya bulunamadı.")
+        return str(path), record
 
 
 film_archive = FilmArchive()
