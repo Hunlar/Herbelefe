@@ -35,7 +35,8 @@ class Config:
     
         self.THUMB_GEN: bool = getenv("THUMB_GEN", "True").lower() == "true"
         self.VIDEO_PLAY: bool = getenv("VIDEO_PLAY", "True").lower() == "true"
-        self.TMDB_API_KEY = getenv("TMDB_API_KEY")\n        self.FILM_CHANNEL_ID = int(getenv("FILM_CHANNEL_ID", "0") or 0)
+        self.TMDB_API_KEY = getenv("TMDB_API_KEY")
+        self.FILM_CHANNEL_ID = int(getenv("FILM_CHANNEL_ID", "0") or 0)
 
         self.LANG_CODE = getenv("LANG_CODE", "en")
 
