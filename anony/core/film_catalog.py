@@ -28,9 +28,9 @@ def _caption_title(value):
         return ""
     lines = [line.strip() for line in value.splitlines() if line.strip()]
     title = lines[0] if lines else value
-    title = re.sub(r"https?://\\S+", " ", title)
+    title = re.sub(r"https?://\S+", " ", title)
     title = re.sub(r"@[A-Za-z0-9_]+", " ", title)
-    return re.sub(r"\\s+", " ", title).strip(" -|")[:300]
+    return re.sub(r"\s+", " ", title).strip(" -|")[:300]
 
 def display_title(record):
     caption = _caption_title(record.get("caption"))
