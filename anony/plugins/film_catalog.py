@@ -17,7 +17,7 @@ PAGE_SIZE = 8
 
 def _info_text():
     return (
-        "🎬 <b>Telegram Film Arşivi</b>\n\n"
+        "🎬 <b>Sancak Box</b>\n\n"
         "Arşivdeki videoların adları doğrudan kullanılır. "
         "Film seçip <b>▶️ OYNAT</b> düğmesine dokunarak grup sesli sohbetinde başlatabilirsin.\n\n"
         "Komut: <code>/film</code>"
@@ -48,14 +48,14 @@ async def _show_page(message, page=0, edit=True):
     records, has_more, total = await film_catalog.page(page, PAGE_SIZE)
     if not records:
         text = (
-            "🎬 <b>Film Arşivi</b>\n\n"
+            "🎬 <b>Sancak Box</b>\n\n"
             "Arşivde henüz indekslenmiş video bulunamadı. Yönetici /filmscan komutunu çalıştırmalı."
         )
     else:
         first = page * PAGE_SIZE + 1
         last = first + len(records) - 1
         text = (
-            "🎬 <b>Film Arşivi</b>\n"
+            "🎬 <b>Sancak Box</b>\n"
             f"<i>{total} video kayıtlı · {first}-{last} arası gösteriliyor</i>\n\n"
             "Oynatmak istediğin videoyu seç:"
         )
@@ -139,7 +139,7 @@ async def _play_main(query, message_id):
             file_path=path,
             message_id=status.id,
             title=title[:100],
-            url="Özel Telegram Film Arşivi",
+            url="Özel Sancak Box",
             user=query.from_user.mention if query.from_user else "Kullanıcı",
             video=True,
         )
@@ -192,7 +192,7 @@ async def _play_clone(client, query, message_id):
                 duration=time.strftime("%H:%M:%S" if duration >= 3600 else "%M:%S", time.gmtime(duration)),
                 duration_sec=duration,
                 file_path=path,
-                url="Özel Telegram Film Arşivi",
+                url="Özel Sancak Box",
                 thumbnail=config.DEFAULT_THUMB,
                 user=query.from_user.mention if query.from_user else "Kullanıcı",
                 video=True,

@@ -1,18 +1,37 @@
-"""Archive-native film catalogue. Telegram filenames are the source of truth."""
+"""Archive-native film catalogue using the titles written in Telegram captions."""
 
-from pathlib import Path
+import re
 
 from anony import config, film_archive
 
 
+def _caption_title(value):
+    """Use the first meaningful caption line as the human-readable film title."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    lines = [line.strip() for line in value.splitlines() if line.strip()]
+    title = lines[0] if lines else value
+    title = re.sub(r"https?://\S+", " ", title)
+    title = re.sub(r"@[A-Za-z0-9_]+", " ", title)
+    return re.sub(r"\s+", " ", title).strip(" -|")[:300]
+
+
 def display_title(record):
-    """Prefer the archived video filename; fall back to its caption/title."""
+    """Prefer the film name in the Telegram caption over auto-generated filenames."""
+    caption = _caption_title(record.get("caption"))
+    if caption:
+        return caption
+    title = (record.get("title") or "").strip()
+    if title and title.lower() not in {"video", "file", "document", "başlıksız video"}:
+        return title[:300]
     filename = (record.get("file_name") or "").strip()
     if filename:
+        from pathlib import Path
         stem = Path(filename).stem.strip()
         if stem and stem.lower() not in {"video", "file", "document"}:
             return stem[:300]
-    return (record.get("title") or record.get("caption") or "İsimsiz video").strip()[:300]
+    return "İsimsiz video"
 
 
 class FilmCatalog:

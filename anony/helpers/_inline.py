@@ -64,7 +64,7 @@ class Inline:
             ]
             rows = [buttons[i : i + 3] for i in range(0, len(buttons), 3)]
 
-        rows.append([self.ikb(text="🎬 Film Arşivi", callback_data="film_catalog_info")])
+        rows.append([self.ikb(text="🎬 Sancak Box", callback_data="film_catalog_info")])
         rows.append([self.ikb(text="🤖 Clone Özelliği", url=f"https://t.me/{app.username}?start=clone")])
         return self.ikm(rows)
 
