@@ -7,6 +7,7 @@ IDs are internal and are never rendered as public links.
 import asyncio
 import difflib
 import re
+import shutil
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -58,9 +59,9 @@ def _media_details(message):
 
 def _clean_title(message, media):
     raw = (message.caption or "").strip() or (media.get("file_name") or "").strip()
-    raw = re.sub(r"https?://\\S+", " ", raw)
+    raw = re.sub(r"https?://\S+", " ", raw)
     raw = re.sub(r"@[A-Za-z0-9_]+", " ", raw)
-    raw = re.sub(r"\\s+", " ", raw).strip()
+    raw = re.sub(r"\s+", " ", raw).strip()
     return raw[:300] or "Başlıksız video"
 
 
@@ -68,6 +69,8 @@ class FilmArchive:
     def __init__(self):
         self.collection = db.db.film_archive
         self.cache_bucket = AsyncGridFSBucket(db.db, bucket_name="film_media_cache")
+        # Query GridFS metadata directly; an empty cache is a normal cache miss.
+        self.cache_files = db.db["film_media_cache.files"]
         self.mappings = db.db.film_mappings
         self._scan_lock = asyncio.Lock()
         # Pyrogram writes to <target>.temp before renaming. A shared lock prevents
@@ -235,8 +238,6 @@ class FilmArchive:
         if not record:
             raise RuntimeError("Video arşiv kaydı bulunamadı. Önce /filmscan çalıştır.")
         size = int(record.get("file_size") or 0)
-        if size and size > config.DOWNLOAD_LIMIT_BYTES:
-            raise RuntimeError(f"Video {config.DOWNLOAD_LIMIT_MB} MB indirme sınırını aşıyor.")
         ext = Path(record.get("file_name") or "").suffix.lower()
         if ext not in VIDEO_EXTENSIONS:
             ext = ".mp4"
@@ -249,25 +250,62 @@ class FilmArchive:
             if target.exists() and target.stat().st_size > 0:
                 return str(target), record
             # MongoDB GridFS is the durable shared cache; local Heroku files are disposable.
-            cached = await self.cache_bucket.find({"filename": cache_key}).to_list(length=1)
+            # Query the files collection directly: an empty cache is a normal miss.
+            cached = await self.cache_files.find_one({"filename": cache_key})
             if cached:
-                grid_out = await self.cache_bucket.open_download_stream(cached[0]["_id"])
                 try:
-                    with target.open("wb") as output:
-                        while True:
-                            chunk = await grid_out.readchunk()
-                            if not chunk:
-                                break
-                            output.write(chunk)
+                    expected_size = int(cached.get("length") or size or 0)
+                    free_bytes = shutil.disk_usage(folder).free
+                    if expected_size and free_bytes < expected_size + 128 * 1024 * 1024:
+                        raise RuntimeError(
+                            f"Önbellekteki video için disk alanı yetersiz. "
+                            f"Gerekli yaklaşık {expected_size // (1024 * 1024)} MB."
+                        )
+                    grid_out = await self.cache_bucket.open_download_stream(cached["_id"])
+                    written = 0
+                    try:
+                        with target.open("wb") as output:
+                            while True:
+                                chunk = await grid_out.readchunk()
+                                if not chunk:
+                                    break
+                                output.write(chunk)
+                                written += len(chunk)
+                    finally:
+                        await grid_out.close()
+                    if target.exists() and target.stat().st_size > 0 and (
+                        not expected_size or written == expected_size
+                    ):
+                        await self.collection.update_one(
+                            {"channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)},
+                            {"$set": {"cache_backend": "mongodb_gridfs", "cache_file_id": cached["_id"]}},
+                        )
+                        return str(target), record
+                    logger.warning("GridFS cache entry for film %s was incomplete; falling back to Telegram.", message_id)
+                except RuntimeError:
+                    raise
+                except Exception:
+                    logger.exception("GridFS cache read failed for film %s; falling back to Telegram.", message_id)
                 finally:
-                    await grid_out.close()
-                if target.exists() and target.stat().st_size > 0:
-                    await self.collection.update_one(
-                        {"channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)},
-                        {"$set": {"cache_backend": "mongodb_gridfs", "cache_file_id": cached[0]["_id"]}},
-                    )
-                    return str(target), record
-                target.unlink(missing_ok=True)
+                    if target.exists() and (
+                        not target.stat().st_size or
+                        (cached.get("length") and target.stat().st_size != int(cached["length"]))
+                    ):
+                        target.unlink(missing_ok=True)
+            # Cache miss: apply the configured cap only to a fresh Telegram download.
+            if size and size > config.DOWNLOAD_LIMIT_BYTES:
+                raise RuntimeError(
+                    f"Video {size / (1024 * 1024):.0f} MB; indirme sınırı "
+                    f"{config.DOWNLOAD_LIMIT_MB} MB. Heroku disk sınırları nedeniyle "
+                    "DOWNLOAD_LIMIT_MB değerini gelişigüzel yükseltmeyin."
+                )
+            free_bytes = shutil.disk_usage(folder).free
+            if size and free_bytes < size + 128 * 1024 * 1024:
+                raise RuntimeError(
+                    f"Heroku geçici diskinde yeterli alan yok. Video yaklaşık "
+                    f"{size // (1024 * 1024)} MB; kullanılabilir alan "
+                    f"{free_bytes // (1024 * 1024)} MB."
+                )
             # Remove only a stale partial file while holding the per-message lock.
             temp = Path(str(target) + ".temp")
             try:
@@ -285,6 +323,10 @@ class FilmArchive:
                 # Persist the first successful download so SESSION1/SESSION2 and
                 # future Heroku restarts reuse the same GridFS object.
                 try:
+                    # Keep one canonical GridFS entry per Telegram message.
+                    old_entries = await self.cache_files.find({"filename": cache_key}).to_list(length=100)
+                    for old_entry in old_entries:
+                        await self.cache_bucket.delete(old_entry["_id"])
                     upload = self.cache_bucket.open_upload_stream(
                         cache_key,
                         metadata={
