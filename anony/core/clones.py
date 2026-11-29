@@ -62,7 +62,7 @@ class CloneManager:
         client.add_handler(MessageHandler(self.start_handler, filters.command("start")))
         client.add_handler(MessageHandler(self.new_member_handler, filters.new_chat_members))
         client.add_handler(MessageHandler(self.play_handler, filters.command(["play", "vplay", "video"])))
-        client.add_handler(MessageHandler(self.film_search_handler, filters.command(["film", "dizi"])))
+        client.add_handler(MessageHandler(self.film_search_handler, filters.command(["film", "dizi", "hplay"])))
         client.add_handler(MessageHandler(self.stop_handler, filters.command(["stop", "end"])))
         client.add_handler(MessageHandler(self.pause_handler, filters.command("pause")))
         client.add_handler(MessageHandler(self.resume_handler, filters.command("resume")))
@@ -101,22 +101,28 @@ class CloneManager:
             return await message.reply_text("Kullanım: /film film adı veya /dizi dizi adı")
         if not config.TMDB_API_KEY or not config.FILM_CHANNEL_ID:
             return await message.reply_text("TMDB_API_KEY veya FILM_CHANNEL_ID ayarı eksik.")
-        media_type = "movie" if message.command[0].lower() == "film" else "tv"
+        command = message.command[0].lower()
+        media_type = "multi" if command == "hplay" else ("movie" if command == "film" else "tv")
         query = " ".join(message.command[1:])
-        status = await message.reply_text("🔎 TMDB kataloğunda aranıyor...")
-        endpoint = "/search/movie" if media_type == "movie" else "/search/tv"
+        status = await message.reply_text("🔎 Film ve dizi kataloğunda aranıyor..." if media_type == "multi" else "🔎 TMDB kataloğunda aranıyor...")
+        endpoint = "/search/multi" if media_type == "multi" else ("/search/movie" if media_type == "movie" else "/search/tv")
         data = await film_archive.tmdb(endpoint, {"query": query, "page": 1, "include_adult": "false"})
-        results = (data or {}).get("results", [])[:8]
+        results = (data or {}).get("results", [])
+        if media_type == "multi":
+            results = [item for item in results if item.get("media_type") in ("movie", "tv")]
+        results = results[:8]
         if not results:
-            return await status.edit_text("Sonuç bulunamadı.")
+            return await status.edit_text("Film veya dizi bulunamadı.")
         rows = []
         for result in results:
-            title = result.get("title") if media_type == "movie" else result.get("name")
-            date = result.get("release_date") if media_type == "movie" else result.get("first_air_date")
+            item_type = result.get("media_type") if media_type == "multi" else media_type
+            title = result.get("title") if item_type == "movie" else result.get("name")
+            date = result.get("release_date") if item_type == "movie" else result.get("first_air_date")
             year = date[:4] if date else "Yıl yok"
+            icon = "🎬" if item_type == "movie" else "📺"
             rows.append([types.InlineKeyboardButton(
-                f"{(title or 'İsimsiz')[:38]} · {year}",
-                callback_data=f"clonefilm:catalog:{media_type}:{result['id']}"
+                f"{icon} {(title or 'İsimsiz')[:34]} · {year}",
+                callback_data=f"clonefilm:catalog:{item_type}:{result['id']}"
             )])
         await status.edit_text("Bir film veya dizi seç:", reply_markup=types.InlineKeyboardMarkup(rows))
 
