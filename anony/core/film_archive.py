@@ -182,8 +182,8 @@ class FilmArchive:
         exact = [doc async for doc in self.collection.find({"title_norm": norm}).limit(30)]
         if year:
             exact_year = [doc for doc in exact if doc.get("year") == year]
-            if exact_year:
-                exact = exact_year
+            unknown_year = [doc for doc in exact if not doc.get("year")]
+            exact = exact_year or unknown_year
         if exact:
             return exact[:limit]
         # Small private catalogue: fuzzy suggestions are manual only, never auto-played.
