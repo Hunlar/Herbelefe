@@ -28,7 +28,7 @@ def _category_keyboard(category, page, records, has_more):
         year = record.get("tmdb_year") or record.get("year")
         label = f"🎬 {title[:42]}" + (f" ({year})" if year else "")
         rows.append([types.InlineKeyboardButton(
-            label[:60], callback_data=f"fc:item:{record['message_id']}"
+            label[:60], callback_data=f"fc:item:{record['message_id']}:{category}:{page}"
         )])
     nav = []
     if page > 0:
@@ -65,7 +65,7 @@ async def _show_category(message, category, page, edit=True):
     return await message.reply_text(text, reply_markup=keyboard)
 
 
-async def _show_item(message, message_id):
+async def _show_item(message, message_id, category="tr", page=0):
     record = await film_archive.collection.find_one({
         "channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)
     })
@@ -80,7 +80,7 @@ async def _show_item(message, message_id):
     )
     keyboard = types.InlineKeyboardMarkup([
         [types.InlineKeyboardButton("▶️ OYNAT", callback_data=f"fc:play:{message_id}")],
-        [types.InlineKeyboardButton("⬅️ Film listesine dön", callback_data="fc:back")],
+        [types.InlineKeyboardButton("⬅️ Film listesine dön", callback_data=f"fc:back:{category}:{page}")],
     ])
     poster = record.get("tmdb_poster")
     if poster:
@@ -199,12 +199,12 @@ async def _callback(client, query, clone=False):
     if action == "cat" and len(data) == 4:
         await query.answer("Arşiv kataloğu hazırlanıyor...")
         return await _show_category(query.message, data[2], int(data[3]))
-    if action == "item" and len(data) == 3:
+    if action == "item" and len(data) == 5:
         await query.answer()
-        return await _show_item(query.message, int(data[2]))
-    if action == "back":
+        return await _show_item(query.message, int(data[2]), data[3], int(data[4]))
+    if action == "back" and len(data) == 4:
         await query.answer()
-        return await _show_category(query.message, "tr", 0)
+        return await _show_category(query.message, data[2], int(data[3]))
     if action == "play" and len(data) == 3:
         if clone:
             return await _play_clone(client, query, int(data[2]))
