@@ -53,6 +53,35 @@ async def film_search(_, message):
     await _search(message, "movie")
 
 
+async def _search_all(message):
+    if len(message.command) < 2:
+        return await message.reply_text("Kullanım: /Hplay içerik adı")
+    if not config.TMDB_API_KEY or not config.FILM_CHANNEL_ID:
+        return await message.reply_text("TMDB_API_KEY veya FILM_CHANNEL_ID ayarı eksik.")
+    query = " ".join(message.command[1:]).strip()
+    status = await message.reply_text("🔎 Film ve dizi kataloğunda aranıyor...")
+    data = await film_archive.tmdb("/search/multi", {"query": query, "page": 1, "include_adult": "false"})
+    results = [item for item in (data or {}).get("results", []) if item.get("media_type") in ("movie", "tv")][:8]
+    if not results:
+        return await status.edit_text("Film veya dizi bulunamadı. Başka bir isim dene.")
+    rows = []
+    for item in results:
+        media_type = item["media_type"]
+        title = _title(item, media_type)
+        year = _year(item, media_type)
+        icon = "🎬" if media_type == "movie" else "📺"
+        rows.append([types.InlineKeyboardButton(
+            f"{icon} {title[:34]} · {year or 'Yıl yok'}",
+            callback_data=f"catalog:{media_type}:{item['id']}"
+        )])
+    await status.edit_text("Bir film veya dizi seç:", reply_markup=types.InlineKeyboardMarkup(rows))
+
+
+@app.on_message(filters.command(["hplay"]) & filters.group & ~app.bl_users)
+async def hplay_search(_, message):
+    await _search_all(message)
+
+
 @app.on_message(filters.command("dizi") & filters.group & ~app.bl_users)
 async def series_search(_, message):
     await _search(message, "tv")
