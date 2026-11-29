@@ -112,6 +112,15 @@ class FilmArchive:
             except Exception as exc:
                 logger.error("SESSION2 cannot access configured film archive (%s).", type(exc).__name__)
         self._started = True
+        if await self.stats() == 0:
+            asyncio.create_task(self._initial_scan())
+
+    async def _initial_scan(self):
+        try:
+            scanned, indexed = await self.scan_history()
+            logger.info("Initial film archive scan complete: %s messages, %s videos indexed.", scanned, indexed)
+        except Exception:
+            logger.exception("Initial film archive scan failed.")
 
     async def index_message(self, message):
         if not message or not message.chat or message.chat.id != config.FILM_CHANNEL_ID:
