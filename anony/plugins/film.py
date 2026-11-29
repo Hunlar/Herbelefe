@@ -3,10 +3,10 @@ import html
 import time
 from pathlib import Path
 
-from pyrogram import filters, types, enums
+from pyrogram import filters, types, enums, errors
 
-from anony import anon, app, config, db, film_archive, userbot
-from anony.helpers import Media, queue
+from anony import anon, app, config, db, film_archive, queue, userbot
+from anony.helpers import Media
 from anony.helpers._play import checkUB
 
 TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
@@ -130,25 +130,17 @@ async def film_play_callback(_, query):
         })
         if not mapping_record:
             return await status.edit_text("Arşiv videosu bulunamadı. /filmscan komutunu çalıştır.")
-        if not db.get_client:
-            return await status.edit_text("Asistan oturumu hazır değil.")
         assistant = userbot.one
         if not assistant:
             return await status.edit_text("SESSION1 yapılandırılmamış.")
         chat = await app.get_chat(query.message.chat.id)
+        invite = chat.username or chat.invite_link
+        if not invite:
+            invite = await app.export_chat_invite_link(chat.id)
         try:
-            member = await app.get_chat_member(chat.id, assistant.me.id)
-        except Exception:
-            member = None
-        if not member:
-            invite = chat.username or chat.invite_link
-            if not invite:
-                invite = await app.export_chat_invite_link(chat.id)
-            try:
-                await assistant.join_chat(invite)
-            except Exception as exc:
-                if "USER_ALREADY_PARTICIPANT" not in str(exc).upper():
-                    raise
+            await assistant.join_chat(invite)
+        except errors.UserAlreadyParticipant:
+            pass
         path, record = await film_archive.download(archive_message_id, "one")
         duration = int(record.get("duration") or 0)
         if duration > config.DURATION_LIMIT:
