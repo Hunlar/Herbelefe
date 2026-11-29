@@ -362,6 +362,10 @@ class CloneManager:
         chat_id = item["chat_id"]
         assistant = userbot.two
         try:
+            if not assistant or not config.SESSION2:
+                raise RuntimeError("SESSION2 klon asistanı başlatılmamış.")
+            if not self.calls:
+                raise RuntimeError("Klon yayın motoru başlatılmamış.")
             # Resolve the group through the clone bot, then join the assistant
             # with a public username or invite link. Calling get_chat_member()
             # first can raise CHANNEL_INVALID because the assistant has no
