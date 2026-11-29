@@ -86,7 +86,7 @@ class FilmCatalog:
             raise ValueError("Unknown film category")
         if not config.FILM_CHANNEL_ID:
             return [], False
-        chunk_size = 24
+        chunk_size = page_size
         offset = max(0, int(page)) * chunk_size
         cursor = film_archive.collection.find(
             {"channel_id": config.FILM_CHANNEL_ID}
