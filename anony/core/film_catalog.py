@@ -6,9 +6,16 @@ from anony import config, film_archive
 
 
 _EPISODE_PATTERNS = (
-    re.compile(r"(?i)^(?P<name>.+?)\s*(?:s|season\s*)(?P<season>\d{1,2})\s*[-_. ]*e(?:p(?:isode)?)?\s*(?P<episode>\d{1,3})\b"),
-    re.compile(r"(?i)^(?P<name>.+?)\s*(?P<season>\d{1,2})\s*\.??\s*sezon\s*(?P<episode>\d{1,3})\s*\.??\s*b[oö]l[uü]m"),
-    re.compile(r"(?i)^(?P<name>.+?)\s*(?P<season>\d{1,2})\s*x\s*(?P<episode>\d{1,3})\b"),
+    # International naming: Series S01E02 / Series Season 1 Episode 2.
+    re.compile(r"(?i)^(?P<name>.+?)\\s*(?:s|season\\s*)(?P<season>\\d{1,2})\\s*[-_. ]*e(?:p(?:isode)?)?\\s*(?P<episode>\\d{1,3})\\b"),
+    # Turkish naming: Series 1. Sezon 2. Bölüm.
+    re.compile(r"(?i)^(?P<name>.+?)\\s*(?P<season>\\d{1,2})\\s*\\.?\\s*sezon\\s*(?P<episode>\\d{1,3})\\s*\\.?\\s*b[oö]l[uü]m"),
+    # Compact naming: Series 1x02.
+    re.compile(r"(?i)^(?P<name>.+?)\\s*(?P<season>\\d{1,2})\\s*x\\s*(?P<episode>\\d{1,3})\\b"),
+    # Turkish shorthand: Series 1. Bölüm (season defaults to 1).
+    re.compile(r"(?i)^(?P<name>.+?)\\s*[-_. ]+(?P<episode>\\d{1,3})\\s*\\.?\\s*b[oö]l[uü]m\\b"),
+    # Episode/ep shorthand: Series Episode 2 / Series Bölüm 2.
+    re.compile(r"(?i)^(?P<name>.+?)\\s+(?:episode|ep|b[oö]l[uü]m)\\s*[-_. ]*(?P<episode>\\d{1,3})\\b"),
 )
 _QUALITY = re.compile(r"(?i)\b(480p|720p|750p|1080p|1440p|2160p|4k|bluray|web[- ]?dl|hdrip|x264|x265)\b")
 _SEQUEL_SUFFIXES = (
@@ -36,7 +43,7 @@ def classify_title(value):
                 "media_type": "series",
                 "series_title": name or title,
                 "series_key": normalize(name or title),
-                "season": int(match.group("season")),
+                "season": int(match.groupdict().get("season") or 1),
                 "episode": int(match.group("episode")),
             }
     return {"media_type": "movie", "series_title": None, "series_key": None,
@@ -55,18 +62,23 @@ def _caption_title(value):
 
 
 def display_title(record):
-    caption = _caption_title(record.get("caption"))
-    if caption:
-        return caption
-    title = (record.get("title") or "").strip()
-    if title and title.lower() not in {"video", "file", "document", "başlıksız video"}:
-        return title[:300]
-    filename = (record.get("file_name") or "").strip()
-    if filename:
-        from pathlib import Path
-        stem = Path(filename).stem.strip()
-        if stem and stem.lower() not in {"video", "file", "document"}:
-            return stem[:300]
+    """Return a human title; never expose opaque numeric Telegram filenames."""
+    from pathlib import Path
+
+    candidates = [
+        _caption_title(record.get("caption")),
+        (record.get("title") or "").strip(),
+        Path(record.get("file_name") or "").stem.strip(),
+    ]
+    generic = {"", "video", "file", "document", "başlıksız video"}
+    for candidate in candidates:
+        candidate = re.sub(r"\\s+", " ", candidate).strip(" .-_")
+        if not candidate or candidate.lower() in generic:
+            continue
+        # A numeric/generated filename is an archive identifier, not a title.
+        if re.fullmatch(r"(?:\\d+|_?mp4_?\\d+(?:_\\(\\d+\\))?)", candidate, re.I):
+            continue
+        return candidate[:300]
     return "İsimsiz video"
 
 
@@ -99,6 +111,11 @@ class FilmCatalog:
             title = display_title(record)
             if record.get("media_type") not in ("movie", "series"):
                 parsed = classify_title(title)
+                if parsed["media_type"] != "series":
+                    filename_title = re.sub(r"[_]+", " ", Path(record.get("file_name") or "").stem)
+                    filename_parsed = classify_title(filename_title)
+                    if filename_parsed["media_type"] == "series":
+                        parsed = filename_parsed
                 record.update(parsed)
                 changed.append((record["_id"], parsed))
             elif record.get("media_type") == "series" and not record.get("series_key"):
