@@ -1,6 +1,7 @@
 """Archive-native catalogue grouping for films, franchises and TV seasons."""
 import difflib
 import re
+from pathlib import Path
 from collections import defaultdict
 
 from anony import config, film_archive
@@ -263,7 +264,7 @@ class FilmCatalog:
             selected = self._movie_groups(filtered)
             selected.sort(key=lambda item: item["latest_id"], reverse=True)
         elif category.startswith("series_genre_"):
-            genre_id = int(category.split(":", 1)[1])
+            genre_id = int(category.rsplit("_", 1)[1])
             filtered = [record for record in records if record.get("tmdb_media_type") == "tv" and genre_id in (record.get("genre_ids") or [])]
             selected = self._series_groups(filtered)
         elif category == "movie":
