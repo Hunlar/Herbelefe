@@ -7,15 +7,15 @@ from anony import config, film_archive
 
 _EPISODE_PATTERNS = (
     # International naming: Series S01E02 / Series Season 1 Episode 2.
-    re.compile(r"(?i)^(?P<name>.+?)\\s*(?:s|season\\s*)(?P<season>\\d{1,2})\\s*[-_. ]*e(?:p(?:isode)?)?\\s*(?P<episode>\\d{1,3})\\b"),
+    re.compile(r"(?i)^(?P<name>.+?)\s*(?:s|season\s*)(?P<season>\d{1,2})\s*[-_. ]*e(?:p(?:isode)?)?\s*(?P<episode>\d{1,3})\b"),
     # Turkish naming: Series 1. Sezon 2. Bölüm.
-    re.compile(r"(?i)^(?P<name>.+?)\\s*(?P<season>\\d{1,2})\\s*\\.?\\s*sezon\\s*(?P<episode>\\d{1,3})\\s*\\.?\\s*b[oö]l[uü]m"),
+    re.compile(r"(?i)^(?P<name>.+?)\s*(?P<season>\d{1,2})\s*\.?\s*sezon\s*(?P<episode>\d{1,3})\s*\.?\s*b[oö]l[uü]m"),
     # Compact naming: Series 1x02.
-    re.compile(r"(?i)^(?P<name>.+?)\\s*(?P<season>\\d{1,2})\\s*x\\s*(?P<episode>\\d{1,3})\\b"),
+    re.compile(r"(?i)^(?P<name>.+?)\s*(?P<season>\d{1,2})\s*x\s*(?P<episode>\d{1,3})\b"),
     # Turkish shorthand: Series 1. Bölüm (season defaults to 1).
-    re.compile(r"(?i)^(?P<name>.+?)\\s*[-_. ]+(?P<episode>\\d{1,3})\\s*\\.?\\s*b[oö]l[uü]m\\b"),
+    re.compile(r"(?i)^(?P<name>.+?)\s*[-_. ]+(?P<episode>\d{1,3})\s*\.?\s*b[oö]l[uü]m\b"),
     # Episode/ep shorthand: Series Episode 2 / Series Bölüm 2.
-    re.compile(r"(?i)^(?P<name>.+?)\\s+(?:episode|ep|b[oö]l[uü]m)\\s*[-_. ]*(?P<episode>\\d{1,3})\\b"),
+    re.compile(r"(?i)^(?P<name>.+?)\s+(?:episode|ep|b[oö]l[uü]m)\s*[-_. ]*(?P<episode>\d{1,3})\b"),
 )
 _QUALITY = re.compile(r"(?i)\b(480p|720p|750p|1080p|1440p|2160p|4k|bluray|web[- ]?dl|hdrip|x264|x265)\b")
 _SEQUEL_SUFFIXES = (
@@ -72,11 +72,11 @@ def display_title(record):
     ]
     generic = {"", "video", "file", "document", "başlıksız video"}
     for candidate in candidates:
-        candidate = re.sub(r"\\s+", " ", candidate).strip(" .-_")
+        candidate = re.sub(r"\s+", " ", candidate).strip(" .-_")
         if not candidate or candidate.lower() in generic:
             continue
         # A numeric/generated filename is an archive identifier, not a title.
-        if re.fullmatch(r"(?:\\d+|_?mp4_?\\d+(?:_\\(\\d+\\))?)", candidate, re.I):
+        if re.fullmatch(r"(?:\d+|_?mp4_?\d+(?:_\(\d+\))?)", candidate, re.I):
             continue
         return candidate[:300]
     return "İsimsiz video"
