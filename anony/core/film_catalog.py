@@ -75,10 +75,12 @@ def display_title(record):
     generic = {"", "video", "file", "document", "başlıksız video"}
     for candidate in candidates:
         candidate = re.sub(r"\s+", " ", candidate).strip(" .-_")
+        if candidate.lower().endswith((".mp4", ".mkv", ".m4v", ".mov", ".webm", ".avi")):
+            candidate = Path(candidate).stem
         if not candidate or candidate.lower() in generic:
             continue
-        # A numeric/generated filename is an archive identifier, not a title.
-        if re.fullmatch(r"(?:\d+|_?mp4_?\d+(?:_\(\d+\))?)", candidate, re.I):
+        # Numeric and auto-generated Telegram names are not human titles.
+        if re.fullmatch(r"(?:\d+|_?mp4_?[\d\s()]+)", candidate, re.I):
             continue
         return candidate[:300]
     return "İsimsiz video"
@@ -115,6 +117,11 @@ class FilmCatalog:
             nonlocal matched
             title = display_title(record)
             parsed = classify_title(title)
+            if parsed["media_type"] != "series":
+                filename_title = re.sub(r"[_]+", " ", Path(record.get("file_name") or "").stem)
+                filename_parsed = classify_title(filename_title)
+                if filename_parsed["media_type"] == "series":
+                    parsed = filename_parsed
             if parsed["media_type"] == "series":
                 query_title = parsed["series_title"]
                 media_type = "tv"
