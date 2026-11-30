@@ -1,4 +1,5 @@
 """Archive-native catalogue grouping for films, franchises and TV seasons."""
+import difflib
 import re
 from collections import defaultdict
 
@@ -100,6 +101,69 @@ def _key(value):
 
 
 class FilmCatalog:
+
+    async def enrich_all(self, concurrency=3):
+        """Attach TMDB catalogue metadata to archive records without copying media."""
+        records = [doc async for doc in film_archive.collection.find(
+            {"channel_id": config.FILM_CHANNEL_ID, "tmdb_checked": {"$ne": True}}
+        ).sort("message_id", 1)]
+        semaphore = __import__("asyncio").Semaphore(max(1, int(concurrency)))
+        matched = 0
+
+        async def enrich(record):
+            nonlocal matched
+            title = display_title(record)
+            parsed = classify_title(title)
+            if parsed["media_type"] == "series":
+                query_title = parsed["series_title"]
+                media_type = "tv"
+            else:
+                query_title = title
+                media_type = "movie"
+            if not query_title or query_title == "İsimsiz video":
+                return
+            async with semaphore:
+                data = await film_archive.tmdb(
+                    f"/search/{media_type}",
+                    {"query": query_title, **({"year": record["year"]} if media_type == "movie" and record.get("year") else {})}
+                )
+                candidates = (data or {}).get("results", [])
+                norm = normalize(query_title)
+                ranked = []
+                for item in candidates:
+                    candidate_title = item.get("title") if media_type == "movie" else item.get("name")
+                    score = difflib.SequenceMatcher(None, norm, normalize(candidate_title)).ratio()
+                    ranked.append((score, item))
+                ranked.sort(key=lambda pair: pair[0], reverse=True)
+                best = ranked[0][1] if ranked and ranked[0][0] >= 0.72 else None
+                update = {"tmdb_checked": True}
+                if best:
+                    matched += 1
+                    update.update({
+                        "tmdb_id": int(best["id"]),
+                        "tmdb_media_type": media_type,
+                        "catalog_title": best.get("title") if media_type == "movie" else best.get("name"),
+                        "genre_ids": best.get("genre_ids") or [],
+                        "overview": (best.get("overview") or "")[:1200],
+                        "poster_path": best.get("poster_path"),
+                        "tmdb_match_score": round(ranked[0][0], 3),
+                    })
+                    if media_type == "tv":
+                        update.update({
+                            "media_type": "series",
+                            "series_title": query_title,
+                            "series_key": normalize(query_title),
+                            "season": parsed.get("season") or 1,
+                            "episode": parsed.get("episode"),
+                        })
+                await film_archive.collection.update_one(
+                    {"_id": record["_id"]}, {"$set": update}
+                )
+                await __import__("asyncio").sleep(0.15)
+
+        await __import__("asyncio").gather(*(enrich(record) for record in records))
+        return len(records), matched
+
     async def _records(self):
         if not config.FILM_CHANNEL_ID:
             return []
@@ -193,7 +257,16 @@ class FilmCatalog:
         movies = self._movie_groups(records)
         franchises = self._franchise_groups(movies)
         series = self._series_groups(records)
-        if category == "movie":
+        if category.startswith("movie_genre:"):
+            genre_id = int(category.split(":", 1)[1])
+            filtered = [record for record in records if record.get("tmdb_media_type") == "movie" and genre_id in (record.get("genre_ids") or [])]
+            selected = self._movie_groups(filtered)
+            selected.sort(key=lambda item: item["latest_id"], reverse=True)
+        elif category.startswith("series_genre:"):
+            genre_id = int(category.split(":", 1)[1])
+            filtered = [record for record in records if record.get("tmdb_media_type") == "tv" and genre_id in (record.get("genre_ids") or [])]
+            selected = self._series_groups(filtered)
+        elif category == "movie":
             franchise_movie_keys = {
                 film["key"] for franchise in franchises for film in franchise["films"]
             }
