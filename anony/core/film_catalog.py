@@ -257,12 +257,12 @@ class FilmCatalog:
         movies = self._movie_groups(records)
         franchises = self._franchise_groups(movies)
         series = self._series_groups(records)
-        if category.startswith("movie_genre:"):
-            genre_id = int(category.split(":", 1)[1])
+        if category.startswith("movie_genre_"):
+            genre_id = int(category.rsplit("_", 1)[1])
             filtered = [record for record in records if record.get("tmdb_media_type") == "movie" and genre_id in (record.get("genre_ids") or [])]
             selected = self._movie_groups(filtered)
             selected.sort(key=lambda item: item["latest_id"], reverse=True)
-        elif category.startswith("series_genre:"):
+        elif category.startswith("series_genre_"):
             genre_id = int(category.split(":", 1)[1])
             filtered = [record for record in records if record.get("tmdb_media_type") == "tv" and genre_id in (record.get("genre_ids") or [])]
             selected = self._series_groups(filtered)
