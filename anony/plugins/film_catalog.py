@@ -10,13 +10,18 @@ from anony.core.film_catalog import film_catalog, display_title
 from anony.helpers import Media, Track
 
 PAGE_SIZE = 8
+TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
+MOVIE_GENRES = {28:"Aksiyon",12:"Macera",16:"Animasyon",35:"Komedi",80:"Suç",99:"Belgesel",18:"Dram",10751:"Aile",14:"Fantastik",36:"Tarih",27:"Korku",10402:"Müzik",9648:"Gizem",10749:"Romantik",878:"Bilim Kurgu",53:"Gerilim",10752:"Savaş",37:"Vahşi Batı"}
+SERIES_GENRES = {10759:"Aksiyon ve Macera",16:"Animasyon",35:"Komedi",80:"Suç",99:"Belgesel",18:"Dram",10751:"Aile",10762:"Çocuk",9648:"Gizem",10763:"Haber",10764:"Reality",10765:"Bilim Kurgu ve Fantastik",10766:"Pembe Dizi",10767:"Talk Show",10768:"Savaş ve Politika",37:"Vahşi Batı"}
 
 
 def _menu_keyboard():
     return types.InlineKeyboardMarkup([
         [types.InlineKeyboardButton("🎬 Filmler", callback_data="fc:list:movie:0"),
          types.InlineKeyboardButton("📺 Diziler", callback_data="fc:list:series:0")],
-        [types.InlineKeyboardButton("🎞️ Seri Kataloğu", callback_data="fc:list:franchise:0"),
+        [types.InlineKeyboardButton("🎭 Film Türleri", callback_data="fc:genres:movie"),
+         types.InlineKeyboardButton("📚 Dizi Türleri", callback_data="fc:genres:series")],
+        [types.InlineKeyboardButton("🎞️ Film Serileri", callback_data="fc:list:franchise:0"),
          types.InlineKeyboardButton("🆕 Son Eklenenler", callback_data="fc:list:latest:0")],
         [types.InlineKeyboardButton("ℹ️ Nasıl kullanılır?", callback_data="fc:info")],
     ])
@@ -48,6 +53,14 @@ def _list_keyboard(category, page, groups, has_more):
     return types.InlineKeyboardMarkup(rows)
 
 
+async def _show_genres(message, media_type):
+    genres = MOVIE_GENRES if media_type == "movie" else SERIES_GENRES
+    rows = [[types.InlineKeyboardButton("🎭 " + title, callback_data="fc:list:" + media_type + "_genre_" + str(genre_id) + ":0")] for genre_id, title in genres.items()]
+    rows.append([types.InlineKeyboardButton("🏠 Ana Menü", callback_data="fc:menu")])
+    heading = "🎭 FİLM TÜRLERİ" if media_type == "movie" else "📚 DİZİ TÜRLERİ"
+    return await message.edit_text("<b>" + heading + "</b>\n\nGörüntülemek istediğin türü seç:", reply_markup=types.InlineKeyboardMarkup(rows))
+
+
 async def _show_menu(message, edit=False):
     text = (
         "🎬 <b>ELTİLER SİNEMA</b>\n\n"
@@ -68,13 +81,19 @@ async def _show_page(message, category="movie", page=0, edit=True):
         "movie": "🎬 FİLMLER", "series": "📺 DİZİLER",
         "franchise": "🎞️ SERİ KATALOĞU", "latest": "🆕 SON EKLENENLER",
     }
+    if category.startswith("movie_genre_"):
+        heading = "🎬 " + MOVIE_GENRES.get(int(category.rsplit("_", 1)[1]), "Filmler")
+    elif category.startswith("series_genre_"):
+        heading = "📺 " + SERIES_GENRES.get(int(category.rsplit("_", 1)[1]), "Diziler")
+    else:
+        heading = labels.get(category, "KATALOG")
     if not groups:
-        text = f"<b>{labels.get(category, 'KATALOG')}</b>\n\nBu bölümde henüz içerik bulunamadı."
+        text = f"<b>{heading}</b>\n\nBu bölümde henüz eşleşmiş içerik bulunamadı. Yönetici /filmscan ile taramayı yenileyebilir."
     else:
         first = page * PAGE_SIZE + 1
         last = first + len(groups) - 1
         text = (
-            f"<b>{labels.get(category, 'KATALOG')}</b>\n"
+            f"<b>{heading}</b>\n"
             f"<i>{total} kayıt · {first}-{last} arası gösteriliyor</i>\n\n"
             "Görüntülemek için bir başlığa dokun:"
         )
@@ -126,6 +145,17 @@ async def _show_group(message, category, key, edit=True):
             rows[0][0] = types.InlineKeyboardButton(
                 "▶️ İzle", callback_data=f"fc:play:{group['records'][0]['message_id']}"
             )
+    first_record = (group.get("records") or [{}])[0]
+    poster = first_record.get("poster_path")
+    overview = first_record.get("overview")
+    if poster and edit:
+        try:
+            await message.reply_photo(
+                TMDB_IMAGE + poster,
+                caption="<b>" + html.escape(group["title"]) + "</b>\\n\\n" + html.escape((overview or "Açıklama bulunmuyor.")[:850]),
+            )
+        except Exception:
+            logger.exception("Catalogue poster could not be sent.")
     rows.append([types.InlineKeyboardButton("⬅️ Kataloğa dön", callback_data="fc:menu")])
     markup = types.InlineKeyboardMarkup(rows)
     if edit:
@@ -275,6 +305,9 @@ async def _callback(client, query, clone=False):
     if action == "menu":
         await query.answer()
         return await _show_menu(query.message, edit=True)
+    if action == "genres" and len(parts) == 3:
+        await query.answer()
+        return await _show_genres(query.message, parts[2])
     if action == "list" and len(parts) == 4:
         await query.answer("Katalog yükleniyor...")
         return await _show_page(query.message, parts[2], int(parts[3]))

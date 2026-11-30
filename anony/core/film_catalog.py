@@ -1,14 +1,23 @@
 """Archive-native catalogue grouping for films, franchises and TV seasons."""
+import difflib
 import re
+from pathlib import Path
 from collections import defaultdict
 
 from anony import config, film_archive
 
 
 _EPISODE_PATTERNS = (
+    # International naming: Series S01E02 / Series Season 1 Episode 2.
     re.compile(r"(?i)^(?P<name>.+?)\s*(?:s|season\s*)(?P<season>\d{1,2})\s*[-_. ]*e(?:p(?:isode)?)?\s*(?P<episode>\d{1,3})\b"),
-    re.compile(r"(?i)^(?P<name>.+?)\s*(?P<season>\d{1,2})\s*\.??\s*sezon\s*(?P<episode>\d{1,3})\s*\.??\s*b[oö]l[uü]m"),
+    # Turkish naming: Series 1. Sezon 2. Bölüm.
+    re.compile(r"(?i)^(?P<name>.+?)\s*(?P<season>\d{1,2})\s*\.?\s*sezon\s*(?P<episode>\d{1,3})\s*\.?\s*b[oö]l[uü]m"),
+    # Compact naming: Series 1x02.
     re.compile(r"(?i)^(?P<name>.+?)\s*(?P<season>\d{1,2})\s*x\s*(?P<episode>\d{1,3})\b"),
+    # Turkish shorthand: Series 1. Bölüm (season defaults to 1).
+    re.compile(r"(?i)^(?P<name>.+?)\s*[-_. ]+(?P<episode>\d{1,3})\s*\.?\s*b[oö]l[uü]m\b"),
+    # Episode/ep shorthand: Series Episode 2 / Series Bölüm 2.
+    re.compile(r"(?i)^(?P<name>.+?)\s+(?:episode|ep|b[oö]l[uü]m)\s*[-_. ]*(?P<episode>\d{1,3})\b"),
 )
 _QUALITY = re.compile(r"(?i)\b(480p|720p|750p|1080p|1440p|2160p|4k|bluray|web[- ]?dl|hdrip|x264|x265)\b")
 _SEQUEL_SUFFIXES = (
@@ -36,7 +45,7 @@ def classify_title(value):
                 "media_type": "series",
                 "series_title": name or title,
                 "series_key": normalize(name or title),
-                "season": int(match.group("season")),
+                "season": int(match.groupdict().get("season") or 1),
                 "episode": int(match.group("episode")),
             }
     return {"media_type": "movie", "series_title": None, "series_key": None,
@@ -55,18 +64,25 @@ def _caption_title(value):
 
 
 def display_title(record):
-    caption = _caption_title(record.get("caption"))
-    if caption:
-        return caption
-    title = (record.get("title") or "").strip()
-    if title and title.lower() not in {"video", "file", "document", "başlıksız video"}:
-        return title[:300]
-    filename = (record.get("file_name") or "").strip()
-    if filename:
-        from pathlib import Path
-        stem = Path(filename).stem.strip()
-        if stem and stem.lower() not in {"video", "file", "document"}:
-            return stem[:300]
+    """Return a human title; never expose opaque numeric Telegram filenames."""
+    from pathlib import Path
+
+    candidates = [
+        _caption_title(record.get("caption")),
+        (record.get("title") or "").strip(),
+        Path(record.get("file_name") or "").stem.strip(),
+    ]
+    generic = {"", "video", "file", "document", "başlıksız video"}
+    for candidate in candidates:
+        candidate = re.sub(r"\s+", " ", candidate).strip(" .-_")
+        if candidate.lower().endswith((".mp4", ".mkv", ".m4v", ".mov", ".webm", ".avi")):
+            candidate = Path(candidate).stem
+        if not candidate or candidate.lower() in generic:
+            continue
+        # Numeric and auto-generated Telegram names are not human titles.
+        if re.fullmatch(r"(?:\d+|_?mp4_?[\d\s()]+)", candidate, re.I):
+            continue
+        return candidate[:300]
     return "İsimsiz video"
 
 
@@ -88,6 +104,76 @@ def _key(value):
 
 
 class FilmCatalog:
+
+    async def enrich_all(self, concurrency=3):
+        """Attach TMDB catalogue metadata to archive records without copying media."""
+        if not config.TMDB_API_KEY:
+            return 0, 0
+        records = [doc async for doc in film_archive.collection.find(
+            {"channel_id": config.FILM_CHANNEL_ID, "tmdb_checked": {"$ne": True}}
+        ).sort("message_id", 1)]
+        semaphore = __import__("asyncio").Semaphore(max(1, int(concurrency)))
+        matched = 0
+
+        async def enrich(record):
+            nonlocal matched
+            title = display_title(record)
+            parsed = classify_title(title)
+            if parsed["media_type"] != "series":
+                filename_title = re.sub(r"[_]+", " ", Path(record.get("file_name") or "").stem)
+                filename_parsed = classify_title(filename_title)
+                if filename_parsed["media_type"] == "series":
+                    parsed = filename_parsed
+            if parsed["media_type"] == "series":
+                query_title = parsed["series_title"]
+                media_type = "tv"
+            else:
+                query_title = title
+                media_type = "movie"
+            if not query_title or query_title == "İsimsiz video":
+                return
+            async with semaphore:
+                data = await film_archive.tmdb(
+                    f"/search/{media_type}",
+                    {"query": query_title, **({"year": record["year"]} if media_type == "movie" and record.get("year") else {})}
+                )
+                candidates = (data or {}).get("results", [])
+                norm = normalize(query_title)
+                ranked = []
+                for item in candidates:
+                    candidate_title = item.get("title") if media_type == "movie" else item.get("name")
+                    score = difflib.SequenceMatcher(None, norm, normalize(candidate_title)).ratio()
+                    ranked.append((score, item))
+                ranked.sort(key=lambda pair: pair[0], reverse=True)
+                best = ranked[0][1] if ranked and ranked[0][0] >= 0.72 else None
+                update = {"tmdb_checked": True}
+                if best:
+                    matched += 1
+                    update.update({
+                        "tmdb_id": int(best["id"]),
+                        "tmdb_media_type": media_type,
+                        "catalog_title": best.get("title") if media_type == "movie" else best.get("name"),
+                        "genre_ids": best.get("genre_ids") or [],
+                        "overview": (best.get("overview") or "")[:1200],
+                        "poster_path": best.get("poster_path"),
+                        "tmdb_match_score": round(ranked[0][0], 3),
+                    })
+                    if media_type == "tv":
+                        update.update({
+                            "media_type": "series",
+                            "series_title": query_title,
+                            "series_key": normalize(query_title),
+                            "season": parsed.get("season") or 1,
+                            "episode": parsed.get("episode"),
+                        })
+                await film_archive.collection.update_one(
+                    {"_id": record["_id"]}, {"$set": update}
+                )
+                await __import__("asyncio").sleep(0.15)
+
+        await __import__("asyncio").gather(*(enrich(record) for record in records))
+        return len(records), matched
+
     async def _records(self):
         if not config.FILM_CHANNEL_ID:
             return []
@@ -99,6 +185,11 @@ class FilmCatalog:
             title = display_title(record)
             if record.get("media_type") not in ("movie", "series"):
                 parsed = classify_title(title)
+                if parsed["media_type"] != "series":
+                    filename_title = re.sub(r"[_]+", " ", Path(record.get("file_name") or "").stem)
+                    filename_parsed = classify_title(filename_title)
+                    if filename_parsed["media_type"] == "series":
+                        parsed = filename_parsed
                 record.update(parsed)
                 changed.append((record["_id"], parsed))
             elif record.get("media_type") == "series" and not record.get("series_key"):
@@ -176,7 +267,16 @@ class FilmCatalog:
         movies = self._movie_groups(records)
         franchises = self._franchise_groups(movies)
         series = self._series_groups(records)
-        if category == "movie":
+        if category.startswith("movie_genre_"):
+            genre_id = int(category.rsplit("_", 1)[1])
+            filtered = [record for record in records if record.get("tmdb_media_type") == "movie" and genre_id in (record.get("genre_ids") or [])]
+            selected = self._movie_groups(filtered)
+            selected.sort(key=lambda item: item["latest_id"], reverse=True)
+        elif category.startswith("series_genre_"):
+            genre_id = int(category.rsplit("_", 1)[1])
+            filtered = [record for record in records if record.get("tmdb_media_type") == "tv" and genre_id in (record.get("genre_ids") or [])]
+            selected = self._series_groups(filtered)
+        elif category == "movie":
             franchise_movie_keys = {
                 film["key"] for franchise in franchises for film in franchise["films"]
             }
