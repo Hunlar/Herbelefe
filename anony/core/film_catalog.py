@@ -107,6 +107,8 @@ class FilmCatalog:
 
     async def enrich_all(self, concurrency=3):
         """Attach TMDB catalogue metadata to archive records without copying media."""
+        if not config.TMDB_API_KEY:
+            return 0, 0
         records = [doc async for doc in film_archive.collection.find(
             {"channel_id": config.FILM_CHANNEL_ID, "tmdb_checked": {"$ne": True}}
         ).sort("message_id", 1)]
