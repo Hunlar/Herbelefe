@@ -10,6 +10,7 @@ from anony.core.film_catalog import film_catalog, display_title
 from anony.helpers import Media, Track
 
 PAGE_SIZE = 8
+TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
 MOVIE_GENRES = {28:"Aksiyon",12:"Macera",16:"Animasyon",35:"Komedi",80:"Suç",99:"Belgesel",18:"Dram",10751:"Aile",14:"Fantastik",36:"Tarih",27:"Korku",10402:"Müzik",9648:"Gizem",10749:"Romantik",878:"Bilim Kurgu",53:"Gerilim",10752:"Savaş",37:"Vahşi Batı"}
 SERIES_GENRES = {10759:"Aksiyon ve Macera",16:"Animasyon",35:"Komedi",80:"Suç",99:"Belgesel",18:"Dram",10751:"Aile",10762:"Çocuk",9648:"Gizem",10763:"Haber",10764:"Reality",10765:"Bilim Kurgu ve Fantastik",10766:"Pembe Dizi",10767:"Talk Show",10768:"Savaş ve Politika",37:"Vahşi Batı"}
 
@@ -144,6 +145,17 @@ async def _show_group(message, category, key, edit=True):
             rows[0][0] = types.InlineKeyboardButton(
                 "▶️ İzle", callback_data=f"fc:play:{group['records'][0]['message_id']}"
             )
+    first_record = (group.get("records") or [{}])[0]
+    poster = first_record.get("poster_path")
+    overview = first_record.get("overview")
+    if poster and edit:
+        try:
+            await message.reply_photo(
+                TMDB_IMAGE + poster,
+                caption="<b>" + html.escape(group["title"]) + "</b>\\n\\n" + html.escape((overview or "Açıklama bulunmuyor.")[:850]),
+            )
+        except Exception:
+            logger.exception("Catalogue poster could not be sent.")
     rows.append([types.InlineKeyboardButton("⬅️ Kataloğa dön", callback_data="fc:menu")])
     markup = types.InlineKeyboardMarkup(rows)
     if edit:
