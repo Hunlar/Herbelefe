@@ -207,11 +207,14 @@ async def filmscan_command(_, message):
     try:
         scanned, indexed = await film_archive.scan_history()
         total = await film_archive.stats()
+        from anony.core.film_catalog import film_catalog
+        checked, matched = await film_catalog.enrich_all()
         await status.edit_text(
-            "✅ <b>Arşiv taraması tamamlandı.</b>\n"
+            "✅ <b>Arşiv ve TMDB taraması tamamlandı.</b>\n"
             f"Kontrol edilen mesaj: <code>{scanned}</code>\n"
             f"Video kaydı bulunan mesaj: <code>{indexed}</code>\n"
-            f"MongoDB toplam video kaydı: <code>{total}</code>"
+            f"MongoDB toplam video kaydı: <code>{total}</code>\n"
+            f"TMDB eşleştirmesi: <code>{matched}/{checked}</code>"
         )
     except Exception as exc:
         await status.edit_text(f"❌ Tarama başarısız: <code>{type(exc).__name__}</code>")
