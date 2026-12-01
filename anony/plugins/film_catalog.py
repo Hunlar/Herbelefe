@@ -11,6 +11,7 @@ from anony.helpers import Media, Track
 
 PAGE_SIZE = 8
 TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
+FILM_MENU_IMAGE = "https://yourimageshare.com/ib/646Zo4UEoO.jpg"
 MOVIE_GENRES = {28:"Aksiyon",12:"Macera",16:"Animasyon",35:"Komedi",80:"Suç",99:"Belgesel",18:"Dram",10751:"Aile",14:"Fantastik",36:"Tarih",27:"Korku",10402:"Müzik",9648:"Gizem",10749:"Romantik",878:"Bilim Kurgu",53:"Gerilim",10752:"Savaş",37:"Vahşi Batı"}
 SERIES_GENRES = {10759:"Aksiyon ve Macera",16:"Animasyon",35:"Komedi",80:"Suç",99:"Belgesel",18:"Dram",10751:"Aile",10762:"Çocuk",9648:"Gizem",10763:"Haber",10764:"Reality",10765:"Bilim Kurgu ve Fantastik",10766:"Pembe Dizi",10767:"Talk Show",10768:"Savaş ve Politika",37:"Vahşi Batı"}
 
@@ -55,10 +56,22 @@ def _list_keyboard(category, page, groups, has_more):
 
 async def _show_genres(message, media_type):
     genres = MOVIE_GENRES if media_type == "movie" else SERIES_GENRES
-    rows = [[types.InlineKeyboardButton("🎭 " + title, callback_data="fc:list:" + media_type + "_genre_" + str(genre_id) + ":0")] for genre_id, title in genres.items()]
+    buttons = [
+        types.InlineKeyboardButton(
+            "🎭 " + title,
+            callback_data="fc:list:" + media_type + "_genre_" + str(genre_id) + ":0"
+        )
+        for genre_id, title in genres.items()
+    ]
+    rows = [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
     rows.append([types.InlineKeyboardButton("🏠 Ana Menü", callback_data="fc:menu")])
     heading = "🎭 FİLM TÜRLERİ" if media_type == "movie" else "📚 DİZİ TÜRLERİ"
-    return await message.edit_text("<b>" + heading + "</b>\n\nGörüntülemek istediğin türü seç:", reply_markup=types.InlineKeyboardMarkup(rows))
+    text = "<b>" + heading + "</b>\\n\\nGörüntülemek istediğin türü seç:"
+    markup = types.InlineKeyboardMarkup(rows)
+    try:
+        return await message.edit_text(text, reply_markup=markup)
+    except Exception:
+        return await message.edit_caption(text, reply_markup=markup)
 
 
 async def _show_menu(message, edit=False):
@@ -71,8 +84,15 @@ async def _show_menu(message, edit=False):
         try:
             return await message.edit_text(text, reply_markup=_menu_keyboard())
         except Exception:
-            pass
-    return await message.reply_text(text, reply_markup=_menu_keyboard())
+            try:
+                return await message.edit_caption(text, reply_markup=_menu_keyboard())
+            except Exception:
+                pass
+    try:
+        return await message.reply_photo(FILM_MENU_IMAGE, caption=text, reply_markup=_menu_keyboard())
+    except Exception:
+        logger.exception("Film menu image could not be sent; falling back to text menu.")
+        return await message.reply_text(text, reply_markup=_menu_keyboard())
 
 
 async def _show_page(message, category="movie", page=0, edit=True):
