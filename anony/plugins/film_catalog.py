@@ -77,7 +77,7 @@ async def _show_genres(message, media_type):
 async def _show_menu(message, edit=False):
     text = (
         "🎬 <b>ELTİLER SİNEMA</b>\n\n"
-        "Film ve dizi arşivine hoş geldin.\n"
+        "Sancak Box film ve dizi kataloğuna hoş geldin.\n"
         "İzlemek istediğin kataloğu seç:"
     )
     if edit:
@@ -248,11 +248,11 @@ async def _play_main(query, message_id):
         return await query.answer("Film yalnızca grup görüntülü sohbetinde oynatılabilir.", show_alert=True)
     record = await film_archive.collection.find_one({"channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)})
     if not record:
-        return await query.answer("Arşiv videosu bulunamadı. /filmscan çalıştırılmalı.", show_alert=True)
+        return await query.answer("İçerik Sancak Box'ta bulunamadı. Lütfen yöneticiden destek iste.", show_alert=True)
     if not userbot.one or not config.SESSION1:
         return await query.answer("SESSION1 hazır değil.", show_alert=True)
     await query.answer("Film hazırlanıyor...")
-    status = await app.send_message(chat_id, "⏬ Film arşivden hazırlanıyor...")
+    status = await app.send_message(chat_id, "⏬ Film Sancak Box üzerinden getiriliyor...")
     try:
         chat = await app.get_chat(chat_id)
         invite = chat.username or chat.invite_link
@@ -271,7 +271,7 @@ async def _play_main(query, message_id):
             id=f"film_{message_id}",
             duration=time.strftime("%H:%M:%S" if duration >= 3600 else "%M:%S", time.gmtime(duration)),
             duration_sec=duration, file_path=path, message_id=status.id,
-            title=title[:100], url="Özel Sancak Box",
+            title=title[:100], url="Sancak Box",
             user=query.from_user.mention if query.from_user else "Kullanıcı", video=True,
         )
         position = queue.add(chat_id, media)
@@ -293,14 +293,14 @@ async def _play_clone(client, query, message_id):
         return await query.answer("SESSION2 şu anda başka bir grupta yayın yapıyor.", show_alert=True)
     record = await film_archive.collection.find_one({"channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)})
     if not record:
-        return await query.answer("Arşiv videosu bulunamadı. /filmscan çalıştırılmalı.", show_alert=True)
+        return await query.answer("İçerik Sancak Box'ta bulunamadı. Lütfen yöneticiden destek iste.", show_alert=True)
     try:
         await userbot.two.get_chat(config.FILM_CHANNEL_ID)
     except Exception:
         logger.exception("SESSION2 cannot access the private film archive.")
-        return await query.answer("SESSION2 gizli film arşivine erişemiyor.", show_alert=True)
+        return await query.answer("Sancak Box içerik kaynağına erişilemiyor. Lütfen daha sonra tekrar dene.", show_alert=True)
     await query.answer("Klon için film hazırlanıyor...")
-    status = await client.send_message(chat_id, "⏬ Film SESSION2 ile hazırlanıyor...")
+    status = await client.send_message(chat_id, "⏬ Film Sancak Box üzerinden getiriliyor...")
     async with clones.lock:
         try:
             if clones.active_chat is not None and clones.active_chat != chat_id:
@@ -313,7 +313,7 @@ async def _play_clone(client, query, message_id):
             track = Track(
                 id=f"film_{message_id}", title=title[:100],
                 duration=time.strftime("%H:%M:%S" if duration >= 3600 else "%M:%S", time.gmtime(duration)),
-                duration_sec=duration, file_path=path, url="Özel Sancak Box",
+                duration_sec=duration, file_path=path, url="Sancak Box",
                 thumbnail=config.DEFAULT_THUMB,
                 user=query.from_user.mention if query.from_user else "Kullanıcı", video=True,
             )
@@ -363,7 +363,7 @@ async def _callback(client, query, clone=False):
 @app.on_message(filters.command("film") & filters.group & ~app.bl_users)
 async def film_catalog_command(_, message):
     if not config.FILM_CHANNEL_ID:
-        return await message.reply_text("Gizli film arşivi ayarlanmamış. FILM_CHANNEL_ID değerini kontrol et.")
+        return await message.reply_text("Sancak Box içerik kaynağı henüz yapılandırılmamış.")
     await _show_menu(message, edit=False)
 
 
@@ -386,5 +386,5 @@ def register_clone(client):
 
 async def film_catalog_command_clone(client, message):
     if not config.FILM_CHANNEL_ID:
-        return await message.reply_text("Film arşivi için FILM_CHANNEL_ID ayarı gerekli.")
+        return await message.reply_text("Sancak Box içerik kaynağı henüz yapılandırılmamış.")
     await _show_menu(message, edit=False)

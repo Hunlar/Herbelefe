@@ -29,7 +29,7 @@ async def _search(message, media_type):
     if not config.TMDB_API_KEY:
         return await message.reply_text("TMDB_API_KEY Heroku Config Vars bölümünde eksik.")
     if not config.FILM_CHANNEL_ID:
-        return await message.reply_text("Film arşivi yapılandırılmamış. FILM_CHANNEL_ID ayarını kontrol et.")
+        return await message.reply_text("Sancak Box içerik kaynağı henüz yapılandırılmamış.")
     query = " ".join(message.command[1:]).strip()
     status = await message.reply_text("🔎 TMDB kataloğunda aranıyor...")
     endpoint = "/search/movie" if media_type == "movie" else "/search/tv"
@@ -57,7 +57,7 @@ async def _search_all(message):
     if len(message.command) < 2:
         return await message.reply_text("Kullanım: /Hplay içerik adı")
     if not config.TMDB_API_KEY or not config.FILM_CHANNEL_ID:
-        return await message.reply_text("TMDB_API_KEY veya FILM_CHANNEL_ID ayarı eksik.")
+        return await message.reply_text("TMDB_API_KEY veya Sancak Box içerik kaynağı ayarı eksik.")
     query = " ".join(message.command[1:]).strip()
     status = await message.reply_text("🔎 Film ve dizi kataloğunda aranıyor...")
     data = await film_archive.tmdb("/search/multi", {"query": query, "page": 1, "include_adult": "false"})
@@ -94,7 +94,7 @@ async def _show_archive_choices(message, media_type, data):
     if not matches:
         return await message.edit_text(
             f"🎞 <b>{html.escape(title)}</b> ({year or 'Yıl bilinmiyor'})\n\n"
-            "Bu içerik özel arşivde eşleşmedi. Arşive eklendikten sonra /filmscan çalıştır."
+            "Bu içerik şu anda Sancak Box kataloğunda bulunamadı."
         )
     rows = []
     for record in matches:
@@ -114,7 +114,7 @@ async def _show_archive_choices(message, media_type, data):
     caption = (
         f"🎬 <b>{html.escape(title)}</b> ({year or 'Yıl bilinmiyor'})\n\n"
         f"{html.escape((data.get('overview') or 'Açıklama bulunmuyor.')[:700])}\n\n"
-        "Arşivde bulunan video sürümünü seç:"
+        "Sancak Box üzerinden sunulan yayın sürümünü seç:"
     )
     keyboard = types.InlineKeyboardMarkup(rows)
     if poster:
@@ -129,7 +129,7 @@ async def _show_archive_choices(message, media_type, data):
 @app.on_callback_query(filters.regex(r"^catalog:(movie|tv):\d+$") & ~app.bl_users)
 async def catalog_select(_, query):
     _, media_type, item_id = query.data.split(":", 2)
-    await query.answer("Katalog ve arşiv eşleştiriliyor...")
+    await query.answer("Sancak Box kataloğundaki içerik eşleştiriliyor...")
     endpoint = f"/{'movie' if media_type == 'movie' else 'tv'}/{item_id}"
     data = await film_archive.tmdb(endpoint)
     if not data:
@@ -143,7 +143,7 @@ async def film_play_callback(_, query):
         return await query.answer("Bu işlem grup sohbetinde kullanılabilir.", show_alert=True)
     _, media_type, tmdb_id, archive_message_id = query.data.split(":")
     await query.answer("Video hazırlanıyor...")
-    status = await app.send_message(query.message.chat.id, "⏬ Arşiv videosu hazırlanıyor...")
+    status = await app.send_message(query.message.chat.id, "⏬ Film Sancak Box üzerinden getiriliyor...")
     try:
         details = await film_archive.tmdb(
             f"/{'movie' if media_type == 'movie' else 'tv'}/{tmdb_id}"
@@ -156,7 +156,7 @@ async def film_play_callback(_, query):
             "channel_id": config.FILM_CHANNEL_ID, "message_id": int(archive_message_id)
         })
         if not mapping_record:
-            return await status.edit_text("Arşiv videosu bulunamadı. /filmscan komutunu çalıştır.")
+            return await status.edit_text("İçerik Sancak Box'ta bulunamadı. Lütfen yöneticiden destek iste.")
         assistant = userbot.one
         if not assistant:
             return await status.edit_text("SESSION1 yapılandırılmamış.")
@@ -181,7 +181,7 @@ async def film_play_callback(_, query):
             file_path=path,
             message_id=status.id,
             title=title[:100],
-            url=f"TMDB:{tmdb_id}",
+            url="Sancak Box",
             user=query.from_user.mention if query.from_user else "Kullanıcı",
             video=True,
         )
