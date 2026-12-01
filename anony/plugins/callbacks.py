@@ -131,28 +131,53 @@ async def _controls(_, query: types.CallbackQuery):
         pass
 
 
-@app.on_callback_query(filters.regex("help") & ~app.bl_users)
+@app.on_callback_query(filters.regex(r"^help(?:\s|$)") & ~app.bl_users)
 @lang.language()
 async def _help(_, query: types.CallbackQuery):
-    data = query.data.split()
+    data = query.data.split(maxsplit=1)
     if len(data) == 1:
         return await query.answer(url=f"https://t.me/{app.username}?start=help")
 
-    if data[1] == "back":
-        return await query.edit_message_caption(
-            text=query.lang["help_menu"], reply_markup=buttons.help_markup(query.lang)
-        )
-    elif data[1] == "close":
+    action = data[1].strip()
+    if action == "close":
+        await query.answer()
         try:
             await query.message.delete()
-            return await query.message.reply_to_message.delete()
+            if query.message.reply_to_message:
+                await query.message.reply_to_message.delete()
         except Exception:
-            return
+            pass
+        return
 
-    await query.edit_message_caption(
-        text=query.lang[f"help_{data[1]}"],
-        reply_markup=buttons.help_markup(query.lang, True),
+    if action == "back":
+        text = query.lang["help_menu"]
+    else:
+        key = f"help_{action}"
+        if key not in query.lang:
+            return await query.answer("Bu yardım başlığı bulunamadı.", show_alert=True)
+        text = query.lang[key]
+
+    await query.answer()
+    markup = buttons.help_markup(query.lang, back=True) if action != "back" else buttons.help_markup(query.lang)
+    if query.message.media:
+        return await query.message.edit_caption(caption=text, reply_markup=markup)
+    return await query.message.edit_text(text=text, reply_markup=markup)
+
+
+@app.on_callback_query(filters.regex(r"^film_catalog_info$") & ~app.bl_users)
+@lang.language()
+async def film_catalog_info(_, query: types.CallbackQuery):
+    await query.answer()
+    text = (
+        "🎬 <b>Sancak Box</b>\n\n"
+        "/film — Film ve dizi kataloğunu açar.\n"
+        "/Hplay [içerik adı] — Film veya dizi arar.\n\n"
+        "İçerik seçtikten sonra yayın sürümünü seçip oynat düğmesine basın. "
+        "Yayın, grubun sesli veya görüntülü sohbetinde başlatılır."
     )
+    if query.message.media:
+        return await query.message.edit_caption(caption=text, reply_markup=buttons.help_markup(query.lang, back=True))
+    return await query.message.edit_text(text=text, reply_markup=buttons.help_markup(query.lang, back=True))
 
 
 @app.on_callback_query(filters.regex("settings") & ~app.bl_users)

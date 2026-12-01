@@ -8,6 +8,7 @@ import asyncio
 from ntgcalls import (ConnectionNotFound, TelegramServerError,
                       RTMPStreamingUnsupported, ConnectionError,
                       TransportParseException)
+from pyrogram import enums
 from pyrogram.errors import (ChatSendMediaForbidden, ChatSendPhotosForbidden,
                              MessageIdInvalid)
 from pyrogram.types import InputMediaPhoto, Message
@@ -17,7 +18,7 @@ from pytgcalls.pytgcalls_session import PyTgCallsSession
 from anony import (app, config, db, lang, logger,
                    queue, thumb, userbot, yt)
 from anony.helpers import Media, Track, buttons
-from anony.helpers._custom_emoji import random_pack_emoji, pack_caption_entities
+from anony.helpers._custom_emoji import random_pack_emoji
 
 
 class TgCall(PyTgCalls):
@@ -102,12 +103,12 @@ class TgCall(PyTgCalls):
                 media.time = 1
                 await db.add_call(chat_id)
                 text = _lang["play_media"].format(
-                    media.url,
+                    ("https://t.me/sancakmain" if media.url == "Sancak Box" else media.url),
                     media.title,
                     media.duration,
                     media.user,
                 )
-                play_emoji, play_entity = await random_pack_emoji()
+                play_emoji, _ = await random_pack_emoji()
                 text = f"{play_emoji} {text}\n\n<b>Destek için inceleyin:</b> @SancakMain"
                 keyboard = buttons.controls(chat_id)
                 try:
@@ -116,7 +117,7 @@ class TgCall(PyTgCalls):
                             media=InputMediaPhoto(
                                 media=_thumb,
                                 caption=text,
-                                caption_entities=pack_caption_entities(play_entity),
+                                parse_mode=enums.ParseMode.HTML,
                             ),
                             reply_markup=keyboard,
                         )
@@ -128,7 +129,7 @@ class TgCall(PyTgCalls):
                             chat_id=chat_id,
                             photo=_thumb,
                             caption=text,
-                            caption_entities=pack_caption_entities(play_entity),
+                            parse_mode=enums.ParseMode.HTML,
                             reply_markup=keyboard,
                         )
                     else:
