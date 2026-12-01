@@ -8,7 +8,7 @@ from pyrogram import Client, filters, types, enums, errors
 from pyrogram.handlers import MessageHandler, CallbackQueryHandler
 from pytgcalls import PyTgCalls, types as call_types, exceptions
 
-from anony import app, config, db, film_archive, lang, logger, userbot, yt
+from anony import app, config, db, film_archive, film_stream, lang, logger, userbot, yt
 from anony.helpers import Track
 
 class CloneManager:
@@ -275,7 +275,7 @@ class CloneManager:
             if self.active_chat is not None and self.active_chat != chat_id:
                 return await query.answer("SESSION2 başka bir grupta yayında.", show_alert=True)
             await query.answer("Video hazırlanıyor...")
-            status = await client.send_message(chat_id, "⏬ Film arşivden indiriliyor...")
+            status = await client.send_message(chat_id, "⏩ Film akışı hazırlanıyor...")
             async with self.lock:
                 try:
                     details = await film_archive.tmdb(
@@ -286,10 +286,16 @@ class CloneManager:
                     title = (details.get("title") if media_type == "movie" else details.get("name")) or "İsimsiz"
                     date = details.get("release_date") if media_type == "movie" else details.get("first_air_date")
                     year = int(date[:4]) if date and date[:4].isdigit() else None
-                    path, record = await film_archive.download(archive_message_id, "two")
+                    record = await film_archive.collection.find_one({
+                        "channel_id": config.FILM_CHANNEL_ID,
+                        "message_id": int(archive_message_id),
+                    })
+                    if not record:
+                        return await status.edit_text("Arşiv videosu bulunamadı. /filmscan çalıştırılmalı.")
                     duration = int(record.get("duration") or 0)
                     if duration > config.DURATION_LIMIT:
                         return await status.edit_text(f"Video süre sınırını aşıyor ({config.DURATION_LIMIT // 60} dakika).")
+                    path = await film_stream.open_stream(userbot.two, archive_message_id, record)
                     track = Track(
                         id=f"film_{archive_message_id}",
                         title=title[:100],
@@ -362,6 +368,8 @@ class CloneManager:
                 call_types.ChatUpdate.Status.LEFT_GROUP,
                 call_types.ChatUpdate.Status.CLOSED_VOICE_CHAT,
             ):
+                if self.current_item:
+                    await film_stream.close_stream(self.current_item.get("file_path"))
                 self.active_chat = None
                 self.current_item = None
 
@@ -369,6 +377,8 @@ class CloneManager:
         if chat_id != self.active_chat:
             return
         item = self.current_item
+        if item:
+            await film_stream.close_stream(item.get("file_path"))
         try:
             await self.calls.leave_call(chat_id)
         except Exception:
@@ -563,6 +573,7 @@ class CloneManager:
                     chat_id=chat_id, text=panel_text, reply_markup=keyboard
                 )
         except Exception as exc:
+            await film_stream.close_stream(item.get("file_path"))
             self.active_chat = None
             logger.exception("Clone playback failed in chat %s", chat_id)
             await item["status"].edit_text(f"Yayın başlatılamadı: {str(exc)[:300]}")
@@ -596,9 +607,14 @@ class CloneManager:
                     await self.calls.leave_call(chat_id)
                 except Exception:
                     pass
+                if self.current_item:
+                    await film_stream.close_stream(self.current_item.get("file_path"))
                 self.active_chat = None
                 self.current_item = None
                 if action == "stop":
+                    for pending_item in self.pending:
+                        if pending_item["chat_id"] == chat_id:
+                            await film_stream.close_stream(pending_item.get("file_path"))
                     self.pending = [entry for entry in self.pending if entry["chat_id"] != chat_id]
                     try:
                         await query.message.edit_caption("⏹ <b>Yayın durduruldu.</b>\nDestek için inceleyin: @SancakMain")
@@ -625,7 +641,10 @@ class CloneManager:
             await self.calls.leave_call(message.chat.id)
         except Exception:
             pass
+        if self.current_item:
+            await film_stream.close_stream(self.current_item.get("file_path"))
         self.active_chat = None
+        self.current_item = None
         await message.reply_text("⏭ Sıradaki parçaya geçiliyor.")
         await self.play_next()
 
@@ -643,8 +662,13 @@ class CloneManager:
         try:
             await self.calls.leave_call(message.chat.id)
         finally:
+            if self.current_item:
+                await film_stream.close_stream(self.current_item.get("file_path"))
             self.active_chat = None
             self.current_item = None
+            for pending_item in self.pending:
+                if pending_item["chat_id"] == message.chat.id:
+                    await film_stream.close_stream(pending_item.get("file_path"))
             self.pending = [item for item in self.pending if item["chat_id"] != message.chat.id]
         await message.reply_text("⏹ Yayın durduruldu.")
 

@@ -71,6 +71,7 @@ async def stop() -> None:
         except asyncio.exceptions.CancelledError:
             pass
 
+    await film_stream.close_all()
     await app.exit()
     await userbot.exit()
     await db.close()
@@ -79,6 +80,7 @@ async def stop() -> None:
     logger.info("Stopped.\n")
 
 from anony.core.film_archive import film_archive
+from anony.core.film_stream import film_stream
 
 from anony.core.clones import CloneManager
 clones = CloneManager()

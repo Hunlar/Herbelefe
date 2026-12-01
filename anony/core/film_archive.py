@@ -7,8 +7,6 @@ IDs are internal and are never rendered as public links.
 import asyncio
 import difflib
 import re
-import shutil
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -225,153 +223,20 @@ class FilmArchive:
     async def get_mapping(self, media_type, tmdb_id):
         return await self.mappings.find_one({"media_type": media_type, "tmdb_id": int(tmdb_id)})
 
-    def _r2_client(self):
-        import aioboto3
-
-        session = aioboto3.Session()
-        return session.client(
-            "s3",
-            endpoint_url=config.R2_ENDPOINT,
-            aws_access_key_id=config.R2_ACCESS_KEY_ID,
-            aws_secret_access_key=config.R2_SECRET_ACCESS_KEY,
-            region_name="auto",
-        )
-
     async def download(self, message_id, session_role="one"):
+        """Backward-compatible name; returns a live stream URL, never a local file."""
         client = userbot.one if session_role == "one" else userbot.two
         if not client:
             raise RuntimeError("İlgili asistan oturumu yapılandırılmamış.")
         record = await self.collection.find_one({
-            "channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)
+            "channel_id": config.FILM_CHANNEL_ID,
+            "message_id": int(message_id),
         })
         if not record:
             raise RuntimeError("Video arşiv kaydı bulunamadı. Önce /filmscan çalıştır.")
-
-        size = int(record.get("file_size") or 0)
-        ext = Path(record.get("file_name") or "").suffix.lower()
-        if ext not in VIDEO_EXTENSIONS:
-            ext = ".mp4"
-        folder = Path("downloads")
-        folder.mkdir(parents=True, exist_ok=True)
-        target = (folder / f"film_{record['message_id']}_{record.get('file_unique_id') or 'media'}{ext}").resolve()
-        lock = await self._download_lock(message_id)
-        cache_key = f"films/{config.FILM_CHANNEL_ID}/{int(message_id)}{ext}"
-
-        async with lock:
-            # Enforce the same 2 GiB cap for every source, including R2 cache hits.
-            if size and size > config.DOWNLOAD_LIMIT_BYTES:
-                raise RuntimeError(
-                    f"Video {size / (1024 * 1024):.0f} MB; indirme sınırı "
-                    f"{config.DOWNLOAD_LIMIT_MB} MB. R2, Heroku geçici disk sınırını kaldırmaz."
-                )
-            if target.exists() and target.stat().st_size > 0:
-                if target.stat().st_size > config.DOWNLOAD_LIMIT_BYTES:
-                    raise RuntimeError(
-                        f"Video {target.stat().st_size / (1024 * 1024):.0f} MB; indirme sınırı "
-                        f"{config.DOWNLOAD_LIMIT_MB} MB."
-                    )
-                return str(target), record
-
-            # Shared R2 cache: a hit avoids downloading the same Telegram media
-            # again after a Heroku restart or from the other assistant session.
-            if config.R2_ENABLED:
-                try:
-                    async with self._r2_client() as s3:
-                        head = await s3.head_object(
-                            Bucket=config.R2_BUCKET_NAME, Key=cache_key
-                        )
-                        expected_size = int(head.get("ContentLength") or size or 0)
-                        if expected_size and expected_size > config.DOWNLOAD_LIMIT_BYTES:
-                            raise RuntimeError(
-                                f"Video {expected_size / (1024 * 1024):.0f} MB; indirme sınırı "
-                                f"{config.DOWNLOAD_LIMIT_MB} MB."
-                            )
-                        free_bytes = shutil.disk_usage(folder).free
-                        if expected_size and free_bytes < expected_size + 128 * 1024 * 1024:
-                            raise RuntimeError(
-                                f"Heroku geçici diskinde R2 videosu için yeterli alan yok "
-                                f"(yaklaşık {expected_size // (1024 * 1024)} MB gerekli)."
-                            )
-                        await s3.download_file(
-                            config.R2_BUCKET_NAME, cache_key, str(target)
-                        )
-                    if target.exists() and target.stat().st_size > 0 and (
-                        not expected_size or target.stat().st_size == expected_size
-                    ):
-                        logger.info("Film %s Cloudflare R2 önbelleğinden alındı.", message_id)
-                        return str(target), record
-                    target.unlink(missing_ok=True)
-                    logger.warning("R2 cache entry for film %s was incomplete; falling back to Telegram.", message_id)
-                except RuntimeError:
-                    raise
-                except Exception as exc:
-                    target.unlink(missing_ok=True)
-                    logger.info(
-                        "R2 cache miss/unavailable for film %s (%s); using Telegram.",
-                        message_id, type(exc).__name__
-                    )
-            else:
-                logger.warning("Cloudflare R2 ayarları eksik; film önbelleği devre dışı.")
-
-            # Telegram fallback. The shared size cap was enforced before cache lookup.
-            free_bytes = shutil.disk_usage(folder).free
-            if size and free_bytes < size + 128 * 1024 * 1024:
-                raise RuntimeError(
-                    f"Heroku geçici diskinde yeterli alan yok. Video yaklaşık "
-                    f"{size // (1024 * 1024)} MB; kullanılabilir alan "
-                    f"{free_bytes // (1024 * 1024)} MB."
-                )
-
-            temp = Path(str(target) + ".temp")
-            try:
-                temp.unlink(missing_ok=True)
-            except OSError:
-                logger.warning("Could not remove stale film download temp file: %s", temp)
-
-            source = await client.get_messages(config.FILM_CHANNEL_ID, int(message_id))
-            if not source or not (source.video or source.document):
-                raise RuntimeError("Asistan arşiv videosuna erişemedi.")
-            try:
-                result = await source.download(file_name=str(target))
-                path = Path(result or target)
-                if not path.exists() or path.stat().st_size == 0:
-                    raise RuntimeError("Video indirildi görünmesine rağmen dosya bulunamadı.")
-                actual_size = path.stat().st_size
-                if actual_size > config.DOWNLOAD_LIMIT_BYTES:
-                    path.unlink(missing_ok=True)
-                    raise RuntimeError(
-                        f"İndirilen video {actual_size / (1024 * 1024):.0f} MB; "
-                        f"indirme sınırı {config.DOWNLOAD_LIMIT_MB} MB."
-                    )
-
-                # Upload to R2. A cache failure must not interrupt current playback.
-                if config.R2_ENABLED:
-                    try:
-                        async with self._r2_client() as s3:
-                            await s3.upload_file(
-                                str(path),
-                                config.R2_BUCKET_NAME,
-                                cache_key,
-                                ExtraArgs={"ContentType": record.get("mime_type") or "video/mp4"},
-                            )
-                        await self.collection.update_one(
-                            {"channel_id": config.FILM_CHANNEL_ID, "message_id": int(message_id)},
-                            {"$set": {
-                                "cache_backend": "cloudflare_r2",
-                                "cache_key": cache_key,
-                                "cache_size": path.stat().st_size,
-                            }},
-                        )
-                        logger.info("Film %s Cloudflare R2 önbelleğine kaydedildi.", message_id)
-                    except Exception:
-                        logger.exception(
-                            "Film %s R2 önbelleğine kaydedilemedi; oynatma devam ediyor.",
-                            message_id
-                        )
-                return str(path), record
-            except Exception:
-                temp.unlink(missing_ok=True)
-                raise
+        from anony import film_stream
+        stream_url = await film_stream.open_stream(client, message_id, record)
+        return stream_url, record
 
 
 

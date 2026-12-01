@@ -4,7 +4,7 @@ import time
 
 from pyrogram import filters, types, enums, errors
 
-from anony import anon, app, config, db, film_archive, queue, userbot
+from anony import anon, app, config, db, film_archive, film_stream, queue, userbot
 from anony.helpers import Media
 
 TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
@@ -168,12 +168,12 @@ async def film_play_callback(_, query):
             await assistant.join_chat(invite)
         except errors.UserAlreadyParticipant:
             pass
-        path, record = await film_archive.download(archive_message_id, "one")
-        duration = int(record.get("duration") or 0)
+        duration = int(mapping_record.get("duration") or 0)
         if duration > config.DURATION_LIMIT:
             return await status.edit_text(
                 f"Video süre sınırını aşıyor ({config.DURATION_LIMIT // 60} dakika)."
             )
+        path = await film_stream.open_stream(assistant, archive_message_id, mapping_record)
         media = Media(
             id=f"film_{archive_message_id}",
             duration=time.strftime("%H:%M:%S" if duration >= 3600 else "%M:%S", time.gmtime(duration)),
@@ -192,7 +192,7 @@ async def film_play_callback(_, query):
             )
         await anon.play_media(chat.id, status, media)
         try:
-            await film_archive.save_mapping(media_type, tmdb_id, record, title, year)
+            await film_archive.save_mapping(media_type, tmdb_id, mapping_record, title, year)
         except Exception:
             pass
     except Exception as exc:
