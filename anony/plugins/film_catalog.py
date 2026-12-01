@@ -262,10 +262,10 @@ async def _play_main(query, message_id):
             await userbot.one.join_chat(invite)
         except errors.UserAlreadyParticipant:
             pass
-        path = await film_stream.open_stream(userbot.one, message_id, record)
         duration = int(record.get("duration") or 0)
         if duration > config.DURATION_LIMIT:
             return await status.edit_text(f"Video süre sınırını aşıyor ({config.DURATION_LIMIT // 60} dakika).")
+        path = await film_stream.open_stream(userbot.one, message_id, record)
         title = display_title(record)
         media = Media(
             id=f"film_{message_id}",
@@ -305,10 +305,10 @@ async def _play_clone(client, query, message_id):
         try:
             if clones.active_chat is not None and clones.active_chat != chat_id:
                 return await status.edit_text("SESSION2 başka bir grupta yayın yapıyor. Daha sonra tekrar dene.")
-            path = await film_stream.open_stream(userbot.two, message_id, record)
             duration = int(record.get("duration") or 0)
             if duration > config.DURATION_LIMIT:
                 return await status.edit_text(f"Video süre sınırını aşıyor ({config.DURATION_LIMIT // 60} dakika).")
+            path = await film_stream.open_stream(userbot.two, message_id, record)
             title = display_title(record)
             track = Track(
                 id=f"film_{message_id}", title=title[:100],
