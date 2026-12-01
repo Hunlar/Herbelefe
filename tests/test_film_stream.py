@@ -57,7 +57,11 @@ class FilmStreamTests(unittest.IsolatedAsyncioTestCase):
             "channel_id": -100123,
             "message_id": 42,
             "size": len(self.payload),
+            "duration": 60,
             "mime_type": "video/mp4",
+            "buffer": bytearray(),
+            "buffer_ready": False,
+            "prefetch_lock": __import__("asyncio").Lock(),
             "semaphore": __import__("asyncio").Semaphore(3),
         }
 
@@ -92,6 +96,19 @@ class FilmStreamTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(response.status, 206)
         self.assertEqual(await response.read(), self.payload[start:])
+
+    async def test_prebuffer_serves_initial_bytes_without_refetching(self):
+        self.manager._base_url = "http://127.0.0.1:12345"
+        buffered = await self.manager.prebuffer(
+            "http://127.0.0.1:12345/film/test-token", seconds=30
+        )
+        self.assertGreaterEqual(buffered, CHUNK_SIZE)
+        response = await self.client.get(
+            "/film/test-token", headers={"Range": "bytes=0-99"}
+        )
+        self.assertEqual(response.status, 206)
+        self.assertEqual(await response.read(), self.payload[:100])
+        self.assertEqual(self.telegram.calls, [(0, 2)])
 
     async def test_invalid_range_returns_416(self):
         response = await self.client.get(

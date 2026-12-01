@@ -527,6 +527,9 @@ class CloneManager:
             except errors.InviteHashInvalid:
                 raise RuntimeError("Grup davet bağlantısı geçersiz. Klon botun davet bağlantısını yenile.")
 
+            if str(item["file_path"]).startswith("http://127.0.0.1:"):
+                await film_stream.prebuffer(item["file_path"], seconds=30)
+
             stream = call_types.MediaStream(
                 media_path=item["file_path"],
                 audio_parameters=call_types.AudioQuality.HIGH,
