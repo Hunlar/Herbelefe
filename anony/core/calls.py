@@ -116,6 +116,7 @@ class TgCall(PyTgCalls):
                             media=InputMediaPhoto(
                                 media=_thumb,
                                 caption=text,
+                                caption_entities=pack_caption_entities(play_entity),
                             ),
                             reply_markup=keyboard,
                         )
@@ -127,6 +128,7 @@ class TgCall(PyTgCalls):
                             chat_id=chat_id,
                             photo=_thumb,
                             caption=text,
+                            caption_entities=pack_caption_entities(play_entity),
                             reply_markup=keyboard,
                         )
                     else:
