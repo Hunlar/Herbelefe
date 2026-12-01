@@ -66,7 +66,7 @@ async def _show_genres(message, media_type):
     rows = [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
     rows.append([types.InlineKeyboardButton("🏠 Ana Menü", callback_data="fc:menu")])
     heading = "🎭 FİLM TÜRLERİ" if media_type == "movie" else "📚 DİZİ TÜRLERİ"
-    text = "<b>" + heading + "</b>\\n\\nGörüntülemek istediğin türü seç:"
+    text = "<b>" + heading + "</b>\n\nGörüntülemek istediğin türü seç:"
     markup = types.InlineKeyboardMarkup(rows)
     try:
         return await message.edit_text(text, reply_markup=markup)
@@ -177,7 +177,7 @@ async def _show_group(message, category, key, edit=True):
         try:
             await message.reply_photo(
                 TMDB_IMAGE + poster,
-                caption="<b>" + html.escape(group["title"]) + "</b>\\n\\n" + html.escape((overview or "Açıklama bulunmuyor.")[:850]),
+                caption="<b>" + html.escape(group["title"]) + "</b>\n\n" + html.escape((overview or "Açıklama bulunmuyor.")[:850]),
             )
         except Exception:
             logger.exception("Catalogue poster could not be sent.")
@@ -204,7 +204,7 @@ async def _show_versions(message, key):
             callback_data=f"fc:play:{record['message_id']}"
         )])
     rows.append([types.InlineKeyboardButton("⬅️ Geri", callback_data="fc:menu")])
-    text = "🎬 <b>Yayın seçenekleri</b>\\n\\nİzlemek istediğin sürümü seç:"
+    text = "🎬 <b>Yayın seçenekleri</b>\n\nİzlemek istediğin sürümü seç:"
     markup = types.InlineKeyboardMarkup(rows)
     try:
         await message.edit_text(text, reply_markup=markup)
@@ -232,8 +232,8 @@ async def _show_season(message, key, season, page=0):
         rows.append(nav)
     rows.append([types.InlineKeyboardButton("⬅️ Sezonlara dön", callback_data=f"fc:group:series:{key}")])
     text = (
-        f"📺 <b>{html.escape(group['title'])}</b> · {season}. Sezon\\n"
-        f"<i>{total} bölüm · Sayfa {page+1}</i>\\n\\nBölüm seç:"
+        f"📺 <b>{html.escape(group['title'])}</b> · {season}. Sezon\n"
+        f"<i>{total} bölüm · Sayfa {page+1}</i>\n\nBölüm seç:"
     )
     markup = types.InlineKeyboardMarkup(rows)
     try:
