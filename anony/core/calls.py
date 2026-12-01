@@ -72,7 +72,13 @@ class TgCall(PyTgCalls):
 
         from anony import film_stream
         if str(media.file_path).startswith("http://127.0.0.1:"):
-            await film_stream.prebuffer(media.file_path, seconds=30)
+            try:
+                await film_stream.prebuffer(media.file_path, seconds=30)
+            except Exception as exc:
+                logger.exception("Film prebuffer failed before playback.")
+                await message.edit_text(f"Film ön yüklemesi tamamlanamadı: {str(exc)[:180]}")
+                await self.play_next(chat_id)
+                return
 
         stream = types.MediaStream(
             media_path=media.file_path,
