@@ -11,6 +11,7 @@ from anony.helpers import Media, Track
 
 PAGE_SIZE = 8
 TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
+FILM_MENU_IMAGE = "https://yourimageshare.com/ib/646Zo4UEoO.jpg"
 MOVIE_GENRES = {28:"Aksiyon",12:"Macera",16:"Animasyon",35:"Komedi",80:"Suç",99:"Belgesel",18:"Dram",10751:"Aile",14:"Fantastik",36:"Tarih",27:"Korku",10402:"Müzik",9648:"Gizem",10749:"Romantik",878:"Bilim Kurgu",53:"Gerilim",10752:"Savaş",37:"Vahşi Batı"}
 SERIES_GENRES = {10759:"Aksiyon ve Macera",16:"Animasyon",35:"Komedi",80:"Suç",99:"Belgesel",18:"Dram",10751:"Aile",10762:"Çocuk",9648:"Gizem",10763:"Haber",10764:"Reality",10765:"Bilim Kurgu ve Fantastik",10766:"Pembe Dizi",10767:"Talk Show",10768:"Savaş ve Politika",37:"Vahşi Batı"}
 
@@ -55,10 +56,22 @@ def _list_keyboard(category, page, groups, has_more):
 
 async def _show_genres(message, media_type):
     genres = MOVIE_GENRES if media_type == "movie" else SERIES_GENRES
-    rows = [[types.InlineKeyboardButton("🎭 " + title, callback_data="fc:list:" + media_type + "_genre_" + str(genre_id) + ":0")] for genre_id, title in genres.items()]
+    buttons = [
+        types.InlineKeyboardButton(
+            "🎭 " + title,
+            callback_data="fc:list:" + media_type + "_genre_" + str(genre_id) + ":0"
+        )
+        for genre_id, title in genres.items()
+    ]
+    rows = [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
     rows.append([types.InlineKeyboardButton("🏠 Ana Menü", callback_data="fc:menu")])
     heading = "🎭 FİLM TÜRLERİ" if media_type == "movie" else "📚 DİZİ TÜRLERİ"
-    return await message.edit_text("<b>" + heading + "</b>\n\nGörüntülemek istediğin türü seç:", reply_markup=types.InlineKeyboardMarkup(rows))
+    text = "<b>" + heading + "</b>\n\nGörüntülemek istediğin türü seç:"
+    markup = types.InlineKeyboardMarkup(rows)
+    try:
+        return await message.edit_text(text, reply_markup=markup)
+    except Exception:
+        return await message.edit_caption(text, reply_markup=markup)
 
 
 async def _show_menu(message, edit=False):
@@ -71,8 +84,15 @@ async def _show_menu(message, edit=False):
         try:
             return await message.edit_text(text, reply_markup=_menu_keyboard())
         except Exception:
-            pass
-    return await message.reply_text(text, reply_markup=_menu_keyboard())
+            try:
+                return await message.edit_caption(text, reply_markup=_menu_keyboard())
+            except Exception:
+                pass
+    try:
+        return await message.reply_photo(FILM_MENU_IMAGE, caption=text, reply_markup=_menu_keyboard())
+    except Exception:
+        logger.exception("Film menu image could not be sent; falling back to text menu.")
+        return await message.reply_text(text, reply_markup=_menu_keyboard())
 
 
 async def _show_page(message, category="movie", page=0, edit=True):
@@ -113,7 +133,12 @@ async def _show_group(message, category, key, edit=True):
     group = await film_catalog.group(category, key)
     if not group:
         text = "Bu katalog kaydı bulunamadı. Yönetici /filmscan çalıştırmalı."
-        return await message.edit_text(text) if edit else await message.reply_text(text)
+        if edit:
+            try:
+                return await message.edit_text(text)
+            except Exception:
+                return await message.edit_caption(text)
+        return await message.reply_text(text)
 
     if category == "series":
         seasons = sorted({int(record.get("season") or 0) for record in group["records"]})
@@ -152,7 +177,7 @@ async def _show_group(message, category, key, edit=True):
         try:
             await message.reply_photo(
                 TMDB_IMAGE + poster,
-                caption="<b>" + html.escape(group["title"]) + "</b>\\n\\n" + html.escape((overview or "Açıklama bulunmuyor.")[:850]),
+                caption="<b>" + html.escape(group["title"]) + "</b>\n\n" + html.escape((overview or "Açıklama bulunmuyor.")[:850]),
             )
         except Exception:
             logger.exception("Catalogue poster could not be sent.")
@@ -179,7 +204,12 @@ async def _show_versions(message, key):
             callback_data=f"fc:play:{record['message_id']}"
         )])
     rows.append([types.InlineKeyboardButton("⬅️ Geri", callback_data="fc:menu")])
-    await message.edit_text("🎬 <b>Yayın seçenekleri</b>\n\nİzlemek istediğin sürümü seç:", reply_markup=types.InlineKeyboardMarkup(rows))
+    text = "🎬 <b>Yayın seçenekleri</b>\n\nİzlemek istediğin sürümü seç:"
+    markup = types.InlineKeyboardMarkup(rows)
+    try:
+        await message.edit_text(text, reply_markup=markup)
+    except Exception:
+        await message.edit_caption(text, reply_markup=markup)
 
 
 async def _show_season(message, key, season, page=0):
@@ -201,11 +231,15 @@ async def _show_season(message, key, season, page=0):
     if nav:
         rows.append(nav)
     rows.append([types.InlineKeyboardButton("⬅️ Sezonlara dön", callback_data=f"fc:group:series:{key}")])
-    await message.edit_text(
+    text = (
         f"📺 <b>{html.escape(group['title'])}</b> · {season}. Sezon\n"
-        f"<i>{total} bölüm · Sayfa {page+1}</i>\n\nBölüm seç:",
-        reply_markup=types.InlineKeyboardMarkup(rows)
+        f"<i>{total} bölüm · Sayfa {page+1}</i>\n\nBölüm seç:"
     )
+    markup = types.InlineKeyboardMarkup(rows)
+    try:
+        await message.edit_text(text, reply_markup=markup)
+    except Exception:
+        await message.edit_caption(text, reply_markup=markup)
 
 
 async def _play_main(query, message_id):
