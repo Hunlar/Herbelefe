@@ -80,7 +80,7 @@ async def _controls(_, query: types.CallbackQuery):
     elif action == "force":
         pos, media = queue.check_item(chat_id, args[3])
         if not media or pos == -1:
-            return await query.edit_message_text(query.lang["play_expired"])
+            return await query.edit_message_caption(query.lang["play_expired"])
 
         m_id = queue.get_current(chat_id).message_id
         queue.force_add(chat_id, media, remove=pos)
@@ -124,7 +124,7 @@ async def _controls(_, query: types.CallbackQuery):
             keyboard = buttons.controls(
                 chat_id, status=status if action != "resume" else None
             )
-        await query.edit_message_text(
+        await query.edit_message_caption(
             f"{mtext}\n\n<blockquote>{reply}</blockquote>", reply_markup=keyboard
         )
     except Exception:
@@ -139,7 +139,7 @@ async def _help(_, query: types.CallbackQuery):
         return await query.answer(url=f"https://t.me/{app.username}?start=help")
 
     if data[1] == "back":
-        return await query.edit_message_text(
+        return await query.edit_message_caption(
             text=query.lang["help_menu"], reply_markup=buttons.help_markup(query.lang)
         )
     elif data[1] == "close":
@@ -149,7 +149,7 @@ async def _help(_, query: types.CallbackQuery):
         except Exception:
             return
 
-    await query.edit_message_text(
+    await query.edit_message_caption(
         text=query.lang[f"help_{data[1]}"],
         reply_markup=buttons.help_markup(query.lang, True),
     )

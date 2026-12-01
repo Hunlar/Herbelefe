@@ -12,8 +12,9 @@ from anony.helpers import buttons, utils
 @app.on_message(filters.command(["help"]) & filters.private & ~app.bl_users)
 @lang.language()
 async def _help(_, m: types.Message):
-    await m.reply_text(
-        text=(
+    await m.reply_photo(
+        photo="https://yourimageshare.com/ib/pfrvWeIezK.jpg",
+        caption=(
             '<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> '
             + m.lang["help_menu"]
             + '\\n\\n<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> '
@@ -57,7 +58,7 @@ async def start(_, message: types.Message):
     _text = '<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> ' + _text
     key = buttons.start_key(message.lang, private)
     await message.reply_photo(
-        photo=config.START_IMG,
+        photo="https://yourimageshare.com/ib/AHl2onlawz.jpg",
         caption=_text,
         reply_markup=key,
         quote=not private,
