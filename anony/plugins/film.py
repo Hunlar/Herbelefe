@@ -168,7 +168,7 @@ async def film_play_callback(_, query):
             await assistant.join_chat(invite)
         except errors.UserAlreadyParticipant:
             pass
-        path, record = await film_archive.download(archive_message_id, "one")
+        path = await film_stream.open_stream(assistant, archive_message_id, mapping_record)
         duration = int(record.get("duration") or 0)
         if duration > config.DURATION_LIMIT:
             return await status.edit_text(
