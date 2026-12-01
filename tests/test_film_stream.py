@@ -1,9 +1,16 @@
+import importlib.util
 import unittest
+from pathlib import Path
 
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from anony.core.film_stream import CHUNK_SIZE, FilmStreamManager
+_module_path = Path(__file__).resolve().parents[1] / "anony" / "core" / "film_stream.py"
+_spec = importlib.util.spec_from_file_location("film_stream_module", _module_path)
+_film_stream = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_film_stream)
+CHUNK_SIZE = _film_stream.CHUNK_SIZE
+FilmStreamManager = _film_stream.FilmStreamManager
 
 
 class FakeMedia:
