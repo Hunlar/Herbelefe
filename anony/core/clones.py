@@ -368,6 +368,8 @@ class CloneManager:
                 call_types.ChatUpdate.Status.LEFT_GROUP,
                 call_types.ChatUpdate.Status.CLOSED_VOICE_CHAT,
             ):
+                if self.current_item:
+                    await film_stream.close_stream(self.current_item.get("file_path"))
                 self.active_chat = None
                 self.current_item = None
 
@@ -610,6 +612,9 @@ class CloneManager:
                 self.active_chat = None
                 self.current_item = None
                 if action == "stop":
+                    for pending_item in self.pending:
+                        if pending_item["chat_id"] == chat_id:
+                            await film_stream.close_stream(pending_item.get("file_path"))
                     self.pending = [entry for entry in self.pending if entry["chat_id"] != chat_id]
                     try:
                         await query.message.edit_caption("⏹ <b>Yayın durduruldu.</b>\nDestek için inceleyin: @SancakMain")
@@ -661,6 +666,9 @@ class CloneManager:
                 await film_stream.close_stream(self.current_item.get("file_path"))
             self.active_chat = None
             self.current_item = None
+            for pending_item in self.pending:
+                if pending_item["chat_id"] == message.chat.id:
+                    await film_stream.close_stream(pending_item.get("file_path"))
             self.pending = [item for item in self.pending if item["chat_id"] != message.chat.id]
         await message.reply_text("⏹ Yayın durduruldu.")
 
@@ -677,7 +685,6 @@ class CloneManager:
         await message.reply_text("▶️ Yayın devam ediyor.")
 
     async def shutdown(self):
-        await film_stream.close_all()
         if self.calls:
             try:
                 if self.active_chat is not None:
