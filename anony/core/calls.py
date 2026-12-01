@@ -98,11 +98,6 @@ class TgCall(PyTgCalls):
                 stream=stream,
                 config=types.GroupCallConfig(auto_start=False),
             )
-            if config.THUMB_GEN:
-                try:
-                    _thumb = await thumb.generate(media) if isinstance(media, Track) else config.DEFAULT_THUMB
-                except Exception as thumb_error:
-                    logger.warning("Thumbnail generation skipped: %s", thumb_error)
             if not seek_time:
                 media.time = 1
                 await db.add_call(chat_id)
