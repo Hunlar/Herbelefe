@@ -204,7 +204,12 @@ async def _show_versions(message, key):
             callback_data=f"fc:play:{record['message_id']}"
         )])
     rows.append([types.InlineKeyboardButton("⬅️ Geri", callback_data="fc:menu")])
-    await message.edit_text("🎬 <b>Yayın seçenekleri</b>\n\nİzlemek istediğin sürümü seç:", reply_markup=types.InlineKeyboardMarkup(rows))
+    text = "🎬 <b>Yayın seçenekleri</b>\\n\\nİzlemek istediğin sürümü seç:"
+    markup = types.InlineKeyboardMarkup(rows)
+    try:
+        await message.edit_text(text, reply_markup=markup)
+    except Exception:
+        await message.edit_caption(text, reply_markup=markup)
 
 
 async def _show_season(message, key, season, page=0):
@@ -226,11 +231,15 @@ async def _show_season(message, key, season, page=0):
     if nav:
         rows.append(nav)
     rows.append([types.InlineKeyboardButton("⬅️ Sezonlara dön", callback_data=f"fc:group:series:{key}")])
-    await message.edit_text(
-        f"📺 <b>{html.escape(group['title'])}</b> · {season}. Sezon\n"
-        f"<i>{total} bölüm · Sayfa {page+1}</i>\n\nBölüm seç:",
-        reply_markup=types.InlineKeyboardMarkup(rows)
+    text = (
+        f"📺 <b>{html.escape(group['title'])}</b> · {season}. Sezon\\n"
+        f"<i>{total} bölüm · Sayfa {page+1}</i>\\n\\nBölüm seç:"
     )
+    markup = types.InlineKeyboardMarkup(rows)
+    try:
+        await message.edit_text(text, reply_markup=markup)
+    except Exception:
+        await message.edit_caption(text, reply_markup=markup)
 
 
 async def _play_main(query, message_id):
