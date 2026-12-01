@@ -131,7 +131,7 @@ async def _controls(_, query: types.CallbackQuery):
         pass
 
 
-@app.on_callback_query(filters.regex(r"^help(?:\\s|$)") & ~app.bl_users)
+@app.on_callback_query(filters.regex(r"^help(?:\s|$)") & ~app.bl_users)
 @lang.language()
 async def _help(_, query: types.CallbackQuery):
     data = query.data.split(maxsplit=1)
@@ -169,9 +169,9 @@ async def _help(_, query: types.CallbackQuery):
 async def film_catalog_info(_, query: types.CallbackQuery):
     await query.answer()
     text = (
-        "🎬 <b>Sancak Box</b>\\n\\n"
-        "/film — Film ve dizi kataloğunu açar.\\n"
-        "/Hplay [içerik adı] — Film veya dizi arar.\\n\\n"
+        "🎬 <b>Sancak Box</b>\n\n"
+        "/film — Film ve dizi kataloğunu açar.\n"
+        "/Hplay [içerik adı] — Film veya dizi arar.\n\n"
         "İçerik seçtikten sonra yayın sürümünü seçip oynat düğmesine basın. "
         "Yayın, grubun sesli veya görüntülü sohbetinde başlatılır."
     )
