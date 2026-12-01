@@ -129,7 +129,7 @@ class TgCall(PyTgCalls):
                             chat_id=chat_id,
                             photo=_thumb,
                             caption=text,
-                            caption_entities=pack_caption_entities(play_entity),
+                            parse_mode=enums.ParseMode.HTML,
                             reply_markup=keyboard,
                         )
                     else:
