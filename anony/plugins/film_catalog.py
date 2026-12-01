@@ -133,7 +133,12 @@ async def _show_group(message, category, key, edit=True):
     group = await film_catalog.group(category, key)
     if not group:
         text = "Bu katalog kaydı bulunamadı. Yönetici /filmscan çalıştırmalı."
-        return await message.edit_text(text) if edit else await message.reply_text(text)
+        if edit:
+            try:
+                return await message.edit_text(text)
+            except Exception:
+                return await message.edit_caption(text)
+        return await message.reply_text(text)
 
     if category == "series":
         seasons = sorted({int(record.get("season") or 0) for record in group["records"]})
