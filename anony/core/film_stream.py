@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 from aiohttp import web
 
 CHUNK_SIZE = 1024 * 1024
+PREBUFFER_SECONDS = 30
+PREBUFFER_MAX_BYTES = 96 * 1024 * 1024
 
 
 class FilmStreamManager:
@@ -58,10 +60,51 @@ class FilmStreamManager:
                 "channel_id": int(record["channel_id"]),
                 "message_id": int(message_id),
                 "size": size,
+                "duration": int(record.get("duration") or 0),
                 "mime_type": record.get("mime_type") or "video/mp4",
+                "buffer": bytearray(),
+                "buffer_ready": False,
+                "prefetch_lock": asyncio.Lock(),
                 "semaphore": asyncio.Semaphore(3),
             }
         return f"{self._base_url}/film/{token}"
+
+    async def prebuffer(self, url, seconds=PREBUFFER_SECONDS):
+        """Fetch a bounded prefix before playback so the first seconds are ready."""
+        if not url or not str(url).startswith("http://127.0.0.1:"):
+            return 0
+        token = urlsplit(str(url)).path.rsplit("/", 1)[-1]
+        entry = self._entries.get(token)
+        if not entry:
+            raise RuntimeError("Film akış kaydı bulunamadı.")
+        async with entry["prefetch_lock"]:
+            if entry["buffer_ready"]:
+                return len(entry["buffer"])
+            duration = entry["duration"]
+            if duration <= 0:
+                raise RuntimeError("30 saniyelik ön yükleme için video süresi bilinmiyor.")
+            target = min(
+                entry["size"],
+                int(entry["size"] * min(seconds, duration) / duration),
+                PREBUFFER_MAX_BYTES,
+            )
+            target = min(entry["size"], ((target + CHUNK_SIZE - 1) // CHUNK_SIZE) * CHUNK_SIZE)
+            target = min(target, PREBUFFER_MAX_BYTES)
+            chunks_needed = (target + CHUNK_SIZE - 1) // CHUNK_SIZE
+            source = await entry["client"].get_messages(entry["channel_id"], entry["message_id"])
+            if not source or not (source.video or source.document):
+                raise RuntimeError("Arşiv videosu ön belleğe alınamadı.")
+            buffer = bytearray()
+            async for chunk in entry["client"].stream_media(source, offset=0, limit=chunks_needed):
+                remaining = target - len(buffer)
+                if remaining <= 0:
+                    break
+                buffer.extend(chunk[:remaining])
+            if len(buffer) < target:
+                raise RuntimeError("Telegram ön yüklemesi eksik tamamlandı.")
+            entry["buffer"] = buffer
+            entry["buffer_ready"] = True
+            return len(buffer)
 
     @staticmethod
     def _parse_range(value, size):
@@ -119,27 +162,38 @@ class FilmStreamManager:
         remaining = end - start + 1
         async with entry["semaphore"]:
             try:
-                source = await entry["client"].get_messages(
-                    entry["channel_id"], entry["message_id"]
-                )
-                if not source or not (source.video or source.document):
-                    raise RuntimeError("Arşiv videosu artık erişilebilir değil.")
-                index = first_chunk
-                async for chunk in entry["client"].stream_media(
-                    source, offset=first_chunk, limit=limit
-                ):
-                    chunk_start = index * CHUNK_SIZE
-                    left = max(start - chunk_start, 0)
-                    right = min(end - chunk_start + 1, len(chunk))
-                    if right > left:
-                        payload = chunk[left:right][:remaining]
-                        await response.write(payload)
-                        remaining -= len(payload)
-                    index += 1
-                    if remaining <= 0:
-                        break
-                if remaining:
-                    raise RuntimeError(f"Telegram akışı {remaining} bayt eksik döndü.")
+                buffered = entry.get("buffer") or b""
+                cursor = start
+                if cursor < len(buffered):
+                    cached_end = min(end + 1, len(buffered))
+                    await response.write(buffered[cursor:cached_end])
+                    cursor = cached_end
+                if cursor <= end:
+                    source = await entry["client"].get_messages(
+                        entry["channel_id"], entry["message_id"]
+                    )
+                    if not source or not (source.video or source.document):
+                        raise RuntimeError("Arşiv videosu artık erişilebilir değil.")
+                    first_chunk = cursor // CHUNK_SIZE
+                    last_chunk = end // CHUNK_SIZE
+                    limit = last_chunk - first_chunk + 1 if partial else 0
+                    remaining = end - cursor + 1
+                    index = first_chunk
+                    async for chunk in entry["client"].stream_media(
+                        source, offset=first_chunk, limit=limit
+                    ):
+                        chunk_start = index * CHUNK_SIZE
+                        left = max(cursor - chunk_start, 0)
+                        right = min(end - chunk_start + 1, len(chunk))
+                        if right > left:
+                            payload = chunk[left:right][:remaining]
+                            await response.write(payload)
+                            remaining -= len(payload)
+                        index += 1
+                        if remaining <= 0:
+                            break
+                    if remaining:
+                        raise RuntimeError(f"Telegram akışı {remaining} bayt eksik döndü.")
             except (ConnectionResetError, asyncio.CancelledError):
                 raise
             except Exception:
