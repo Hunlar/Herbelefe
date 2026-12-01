@@ -70,6 +70,10 @@ class TgCall(PyTgCalls):
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
             return await self.play_next(chat_id)
 
+        from anony import film_stream
+        if str(media.file_path).startswith("http://127.0.0.1:"):
+            await film_stream.prebuffer(media.file_path, seconds=30)
+
         stream = types.MediaStream(
             media_path=media.file_path,
             audio_parameters=types.AudioQuality.HIGH,
