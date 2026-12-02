@@ -75,7 +75,9 @@ class TgCall(PyTgCalls):
             return await self.play_next(chat_id)
 
         from anony import film_stream
-        if str(media.file_path).startswith("http://127.0.0.1:"):
+        # Only archive-film URLs need Telegram byte prebuffering.
+        # YouTube's /yt/ endpoint is already progressive and must start immediately.
+        if "/film/" in str(media.file_path):
             try:
                 await film_stream.prebuffer(media.file_path, seconds=30)
             except Exception as exc:

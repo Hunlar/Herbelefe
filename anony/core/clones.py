@@ -547,7 +547,9 @@ class CloneManager:
             else:
                 await self._join_assistant(client, chat_id)
 
-            if str(item["file_path"]).startswith("http://127.0.0.1:"):
+            # Archive videos need Telegram prebuffering; progressive YouTube
+            # streams (/yt/) must not pass through the film prebuffer path.
+            if "/film/" in str(item["file_path"]):
                 await film_stream.prebuffer(item["file_path"], seconds=30)
 
             stream = call_types.MediaStream(
