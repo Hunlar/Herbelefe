@@ -690,6 +690,7 @@ class CloneManager:
             for pending_item in self.pending:
                 if pending_item["chat_id"] == message.chat.id:
                     await film_stream.close_stream(pending_item.get("file_path"))
+                    await youtube_stream.close(pending_item.get("file_path"))
             self.pending = [item for item in self.pending if item["chat_id"] != message.chat.id]
         await message.reply_text("⏹ Yayın durduruldu.")
 
