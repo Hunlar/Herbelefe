@@ -44,8 +44,11 @@ class TgCall(PyTgCalls):
     async def stop(self, chat_id: int) -> None:
         client = await db.get_assistant(chat_id)
         from anony import film_stream
+        from anony.core.youtube_stream import youtube_stream
         for item in queue.get_queue(chat_id):
-            await film_stream.close_stream(getattr(item, 'file_path', None))
+            media_path = getattr(item, 'file_path', None)
+            await film_stream.close_stream(media_path)
+            await youtube_stream.close(media_path)
         queue.clear(chat_id)
         await db.remove_call(chat_id)
         await db.set_loop(chat_id, 0)
@@ -174,9 +177,12 @@ class TgCall(PyTgCalls):
             return await self.replay(chat_id)
 
         from anony import film_stream
+        from anony.core.youtube_stream import youtube_stream
         previous = queue.get_current(chat_id)
         if previous:
-            await film_stream.close_stream(getattr(previous, 'file_path', None))
+            previous_path = getattr(previous, 'file_path', None)
+            await film_stream.close_stream(previous_path)
+            await youtube_stream.close(previous_path)
         media = queue.get_next(chat_id)
         try:
             if media.message_id:
