@@ -1,0 +1,180 @@
+"""Progressive local HTTP streams for growing YouTube audio files.
+
+The downloader writes to disk (never RAM). The HTTP endpoint waits for new
+bytes and only closes after yt-dlp has completed. This is intended for
+streamable audio containers; video keeps the existing completed-file path.
+"""
+import asyncio
+import logging
+import secrets
+import threading
+from pathlib import Path
+
+from aiohttp import web
+import yt_dlp
+
+from anony import logger
+
+CHUNK_SIZE = 256 * 1024
+START_BUFFER = 8 * 1024 * 1024
+MAX_WAIT_SECONDS = 120
+POLL_INTERVAL = 0.2
+
+
+class _QuietLogger:
+    def debug(self, msg): pass
+    def warning(self, msg): pass
+    def error(self, msg): pass
+
+
+class YouTubeStreamManager:
+    def __init__(self):
+        self.entries = {}
+        self.runner = None
+        self.base_url = None
+        self.lock = asyncio.Lock()
+
+    async def _ensure_server(self):
+        if self.runner:
+            return
+        async with self.lock:
+            if self.runner:
+                return
+            app = web.Application(client_max_size=1024)
+            app.router.add_get("/yt/{token}", self._handle)
+            app.router.add_head("/yt/{token}", self._handle)
+            runner = web.AppRunner(app, access_log=None)
+            await runner.setup()
+            site = web.TCPSite(runner, "127.0.0.1", 0)
+            await site.start()
+            sockets = getattr(site._server, "sockets", None) or []
+            if not sockets:
+                await runner.cleanup()
+                raise RuntimeError("YouTube yerel akış sunucusu başlatılamadı.")
+            self.runner = runner
+            self.base_url = f"http://127.0.0.1:{sockets[0].getsockname()[1]}"
+
+    async def start(self, downloader, video_id):
+        """Start downloader and return URL once a safe initial buffer exists."""
+        await self._ensure_server()
+        token = secrets.token_urlsafe(24)
+        cancel = threading.Event()
+        entry = {
+            "path": None, "task": None, "cancel": cancel,
+            "error": None, "done": False, "closed": False,
+        }
+        self.entries[token] = entry
+
+        def worker():
+            try:
+                path = downloader(cancel)
+                if not path:
+                    raise RuntimeError("yt-dlp indirme dosyası oluşturmadı.")
+                entry["path"] = Path(path)
+            except Exception as exc:
+                entry["error"] = exc
+                logger.warning("Progressive YouTube download failed (%s): %s", video_id, exc)
+            finally:
+                entry["done"] = True
+
+        entry["task"] = asyncio.create_task(asyncio.to_thread(worker))
+        deadline = asyncio.get_running_loop().time() + MAX_WAIT_SECONDS
+        while asyncio.get_running_loop().time() < deadline:
+            if entry["error"]:
+                await self.close(f"{self.base_url}/yt/{token}")
+                return None
+            path = entry["path"]
+            if path and path.exists() and path.stat().st_size >= START_BUFFER:
+                return f"{self.base_url}/yt/{token}"
+            if entry["done"]:
+                if path and path.exists() and path.stat().st_size > 0:
+                    return f"{self.base_url}/yt/{token}"
+                await self.close(f"{self.base_url}/yt/{token}")
+                return None
+            await asyncio.sleep(POLL_INTERVAL)
+        logger.warning("Progressive YouTube buffer timed out (%s)", video_id)
+        await self.close(f"{self.base_url}/yt/{token}")
+        return None
+
+    async def _handle(self, request):
+        entry = self.entries.get(request.match_info["token"])
+        if not entry or entry["closed"]:
+            raise web.HTTPNotFound(text="YouTube akışı bulunamadı veya kapatıldı.")
+        if request.method == "HEAD":
+            return web.Response(status=200, headers={"Content-Type": "audio/webm"})
+        response = web.StreamResponse(
+            status=200,
+            headers={
+                "Content-Type": "audio/webm",
+                "Cache-Control": "no-store",
+                "Accept-Ranges": "none",
+                "Connection": "close",
+            },
+        )
+        await response.prepare(request)
+        cursor = 0
+        try:
+            while True:
+                path = entry["path"]
+                available = path.stat().st_size if path and path.exists() else 0
+                if available > cursor:
+                    with path.open("rb") as source:
+                        source.seek(cursor)
+                        while cursor < available:
+                            chunk = source.read(min(CHUNK_SIZE, available - cursor))
+                            if not chunk:
+                                break
+                            await response.write(chunk)
+                            cursor += len(chunk)
+                    continue
+                if entry["done"]:
+                    if entry["error"]:
+                        raise RuntimeError("YouTube indirmesi akış sırasında başarısız oldu.")
+                    break
+                if entry["closed"]:
+                    break
+                await asyncio.sleep(POLL_INTERVAL)
+            await response.write_eof()
+        except (ConnectionResetError, asyncio.CancelledError):
+            raise
+        except Exception:
+            logger.exception("Progressive YouTube HTTP stream failed.")
+            try:
+                await response.write_eof()
+            except Exception:
+                pass
+        return response
+
+    async def close(self, url):
+        if not url or "/yt/" not in str(url):
+            return
+        token = str(url).rsplit("/", 1)[-1]
+        entry = self.entries.pop(token, None)
+        if not entry:
+            return
+        entry["closed"] = True
+        entry["cancel"].set()
+        task = entry.get("task")
+        if task and not task.done():
+            # The worker checks its thread-safe cancellation event via yt-dlp hooks.
+            try:
+                await asyncio.wait_for(asyncio.shield(task), timeout=3)
+            except (asyncio.TimeoutError, Exception):
+                pass
+        path = entry.get("path")
+        if path:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    async def close_all(self):
+        for token in list(self.entries):
+            await self.close(f"http://127.0.0.1/yt/{token}")
+        if self.runner:
+            await self.runner.cleanup()
+            self.runner = None
+            self.base_url = None
+
+
+youtube_stream = YouTubeStreamManager()
