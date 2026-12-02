@@ -14,8 +14,8 @@ from aiohttp import web
 logger = logging.getLogger(__name__)
 
 CHUNK_SIZE = 256 * 1024
-START_BUFFER = 8 * 1024 * 1024
-MAX_WAIT_SECONDS = 120
+START_BUFFER = 2 * 1024 * 1024
+MAX_WAIT_SECONDS = 45
 POLL_INTERVAL = 0.2
 
 
