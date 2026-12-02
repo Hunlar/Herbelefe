@@ -201,7 +201,13 @@ class TgCall(PyTgCalls):
         _lang = await lang.get_lang(chat_id)
         msg = await app.send_message(chat_id=chat_id, text=_lang["play_next"])
         if not media.file_path:
-            media.file_path = await yt.download(media.id, video=media.video)
+            if not media.video:
+                try:
+                    media.file_path = await yt.start_progressive_audio(media.id)
+                except Exception:
+                    logger.exception("Progressive queued YouTube startup failed; using full download.")
+            if not media.file_path:
+                media.file_path = await yt.download(media.id, video=media.video)
             if not media.file_path:
                 await self.play_next(chat_id)
                 return await msg.edit_text(
