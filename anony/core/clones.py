@@ -590,6 +590,7 @@ class CloneManager:
                 )
         except Exception as exc:
             await film_stream.close_stream(item.get("file_path"))
+            await youtube_stream.close(item.get("file_path"))
             self.active_chat = None
             logger.exception("Clone playback failed in chat %s", chat_id)
             await item["status"].edit_text(f"Yayın başlatılamadı: {str(exc)[:300]}")
@@ -625,13 +626,14 @@ class CloneManager:
                     pass
                 if self.current_item:
                     await film_stream.close_stream(self.current_item.get("file_path"))
+                    await youtube_stream.close(self.current_item.get("file_path"))
                 self.active_chat = None
                 self.current_item = None
                 if action == "stop":
                     for pending_item in self.pending:
                         if pending_item["chat_id"] == chat_id:
                             await film_stream.close_stream(pending_item.get("file_path"))
-                        await youtube_stream.close(pending_item.get("file_path"))
+                            await youtube_stream.close(pending_item.get("file_path"))
                     self.pending = [entry for entry in self.pending if entry["chat_id"] != chat_id]
                     try:
                         await query.message.edit_caption("⏹ <b>Yayın durduruldu.</b>\nDestek için inceleyin: @SancakMain")
@@ -660,6 +662,7 @@ class CloneManager:
             pass
         if self.current_item:
             await film_stream.close_stream(self.current_item.get("file_path"))
+            await youtube_stream.close(self.current_item.get("file_path"))
         self.active_chat = None
         self.current_item = None
         await message.reply_text("⏭ Sıradaki parçaya geçiliyor.")
@@ -681,6 +684,7 @@ class CloneManager:
         finally:
             if self.current_item:
                 await film_stream.close_stream(self.current_item.get("file_path"))
+                await youtube_stream.close(self.current_item.get("file_path"))
             self.active_chat = None
             self.current_item = None
             for pending_item in self.pending:
