@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - film-completion-2026-11-29
+      - feature/progressive-youtube-playback
   pull_request:
     branches:
       - master
