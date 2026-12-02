@@ -5,14 +5,13 @@ bytes and only closes after yt-dlp has completed. This is intended for
 streamable audio containers; video keeps the existing completed-file path.
 """
 import asyncio
+import logging
 import secrets
 import threading
 from pathlib import Path
 
 from aiohttp import web
-import yt_dlp
-
-from anony import logger
+logger = logging.getLogger(__name__)
 
 CHUNK_SIZE = 256 * 1024
 START_BUFFER = 8 * 1024 * 1024
