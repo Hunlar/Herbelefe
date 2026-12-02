@@ -73,6 +73,14 @@ class YouTubeStreamManager:
                 entry["error"] = exc
                 logger.warning("Progressive YouTube download failed (%s): %s", video_id, exc)
             finally:
+                if cancel.is_set():
+                    try:
+                        Path(output_path).unlink(missing_ok=True)
+                        current_path = entry.get("path")
+                        if current_path:
+                            Path(current_path).unlink(missing_ok=True)
+                    except OSError:
+                        pass
                 entry["done"] = True
 
         entry["task"] = asyncio.create_task(asyncio.to_thread(worker))
