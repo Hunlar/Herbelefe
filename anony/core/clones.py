@@ -485,6 +485,7 @@ class CloneManager:
             track = await yt.search(query, status.id, video=video)
             if not track:
                 return await status.edit_text("İçerik bulunamadı.")
+            join_task = asyncio.create_task(self._join_assistant(client, chat_id))
             file_path = None
             if not video:
                 try:
@@ -506,39 +507,41 @@ class CloneManager:
                 return await status.edit_text(
                     f"➕ Kuyruğa eklendi ({len(self.pending)}). <b>{track.title}</b>"
                 )
-            await self._play_item(item)
+            await self._play_item(item, join_task=join_task)
 
-    async def _play_item(self, item):
+    async def _join_assistant(self, client, chat_id):
+        assistant = userbot.two
+        if not assistant or not config.SESSION2:
+            raise RuntimeError("SESSION2 klon asistanı başlatılmamış.")
+        # Resolve and join while yt-dlp is filling the initial playback buffer.
+        chat = await client.get_chat(chat_id)
+        invite = chat.username or chat.invite_link
+        if not invite:
+            try:
+                invite = await client.export_chat_invite_link(chat_id)
+            except Exception as exc:
+                raise RuntimeError(
+                    "Klon botu grupta yönetici yap ve davet bağlantısı oluşturma izni ver."
+                ) from exc
+        try:
+            await assistant.join_chat(invite)
+        except errors.UserAlreadyParticipant:
+            pass
+        except errors.InviteHashExpired:
+            raise RuntimeError("Grup davet bağlantısının süresi dolmuş. Yeni bağlantı oluştur.")
+        except errors.InviteHashInvalid:
+            raise RuntimeError("Grup davet bağlantısı geçersiz. Klon botun davet bağlantısını yenile.")
+
+    async def _play_item(self, item, join_task=None):
         client = item["client"]
         chat_id = item["chat_id"]
-        assistant = userbot.two
         try:
-            if not assistant or not config.SESSION2:
-                raise RuntimeError("SESSION2 klon asistanı başlatılmamış.")
             if not self.calls:
                 raise RuntimeError("Klon yayın motoru başlatılmamış.")
-            # Resolve the group through the clone bot, then join the assistant
-            # with a public username or invite link. Calling get_chat_member()
-            # first can raise CHANNEL_INVALID because the assistant has no
-            # cached InputChannel/access_hash for this group yet.
-            chat = await client.get_chat(chat_id)
-            invite = chat.username or chat.invite_link
-            if not invite:
-                try:
-                    invite = await client.export_chat_invite_link(chat_id)
-                except Exception as exc:
-                    raise RuntimeError(
-                        "Klon botu grupta yönetici yap ve davet bağlantısı oluşturma izni ver."
-                    ) from exc
-
-            try:
-                await assistant.join_chat(invite)
-            except errors.UserAlreadyParticipant:
-                pass
-            except errors.InviteHashExpired:
-                raise RuntimeError("Grup davet bağlantısının süresi dolmuş. Yeni bağlantı oluştur.")
-            except errors.InviteHashInvalid:
-                raise RuntimeError("Grup davet bağlantısı geçersiz. Klon botun davet bağlantısını yenile.")
+            if join_task is not None:
+                await join_task
+            else:
+                await self._join_assistant(client, chat_id)
 
             if str(item["file_path"]).startswith("http://127.0.0.1:"):
                 await film_stream.prebuffer(item["file_path"], seconds=30)
