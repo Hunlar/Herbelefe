@@ -589,6 +589,17 @@ class CloneManager:
                     chat_id=chat_id, text=panel_text, reply_markup=keyboard
                 )
         except Exception as exc:
+            if (
+                exc.__class__.__name__ == "NoAudioSourceFound"
+                and "/yt/" in str(item.get("file_path"))
+                and not item.get("progressive_fallback")
+            ):
+                await youtube_stream.close(item.get("file_path"))
+                fallback = await yt.download(item["track"].id, video=item["video"])
+                if fallback:
+                    item["file_path"] = fallback
+                    item["progressive_fallback"] = True
+                    return await self._play_item(item)
             await film_stream.close_stream(item.get("file_path"))
             await youtube_stream.close(item.get("file_path"))
             self.active_chat = None
