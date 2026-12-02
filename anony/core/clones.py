@@ -10,6 +10,7 @@ from pytgcalls import PyTgCalls, types as call_types, exceptions
 
 from anony import app, config, db, film_archive, film_stream, lang, logger, userbot, yt
 from anony.helpers import Track
+from anony.core.youtube_stream import youtube_stream
 
 class CloneManager:
     """Runs BotFather-created clone bots on the same Heroku worker."""
@@ -370,6 +371,7 @@ class CloneManager:
             ):
                 if self.current_item:
                     await film_stream.close_stream(self.current_item.get("file_path"))
+                    await youtube_stream.close(self.current_item.get("file_path"))
                 self.active_chat = None
                 self.current_item = None
 
@@ -379,6 +381,7 @@ class CloneManager:
         item = self.current_item
         if item:
             await film_stream.close_stream(item.get("file_path"))
+            await youtube_stream.close(item.get("file_path"))
         try:
             await self.calls.leave_call(chat_id)
         except Exception:
@@ -482,8 +485,23 @@ class CloneManager:
             track = await yt.search(query, status.id, video=video)
             if not track:
                 return await status.edit_text("İçerik bulunamadı.")
-            file_path = await yt.download(track.id, video=video)
-            if not file_path or not Path(file_path).is_file():
+            join_task = asyncio.create_task(self._join_assistant(client, chat_id))
+            file_path = None
+            if not video:
+                try:
+                    file_path = await yt.start_progressive_audio(track.id)
+                except Exception:
+                    logger.exception("Clone progressive YouTube startup failed; using full download.")
+            if not file_path:
+                file_path = await yt.download(track.id, video=video)
+            if not file_path or (
+                not str(file_path).startswith("http://127.0.0.1:")
+                and not Path(file_path).is_file()
+            ):
+                try:
+                    await join_task
+                except Exception:
+                    pass
                 return await status.edit_text("İndirme başarısız. COOKIES_URL ayarını kontrol et.")
             item = {"client": client, "chat_id": chat_id, "track": track,
                     "file_path": file_path, "video": video, "status": status,
@@ -493,39 +511,41 @@ class CloneManager:
                 return await status.edit_text(
                     f"➕ Kuyruğa eklendi ({len(self.pending)}). <b>{track.title}</b>"
                 )
-            await self._play_item(item)
+            await self._play_item(item, join_task=join_task)
 
-    async def _play_item(self, item):
+    async def _join_assistant(self, client, chat_id):
+        assistant = userbot.two
+        if not assistant or not config.SESSION2:
+            raise RuntimeError("SESSION2 klon asistanı başlatılmamış.")
+        # Resolve and join while yt-dlp is filling the initial playback buffer.
+        chat = await client.get_chat(chat_id)
+        invite = chat.username or chat.invite_link
+        if not invite:
+            try:
+                invite = await client.export_chat_invite_link(chat_id)
+            except Exception as exc:
+                raise RuntimeError(
+                    "Klon botu grupta yönetici yap ve davet bağlantısı oluşturma izni ver."
+                ) from exc
+        try:
+            await assistant.join_chat(invite)
+        except errors.UserAlreadyParticipant:
+            pass
+        except errors.InviteHashExpired:
+            raise RuntimeError("Grup davet bağlantısının süresi dolmuş. Yeni bağlantı oluştur.")
+        except errors.InviteHashInvalid:
+            raise RuntimeError("Grup davet bağlantısı geçersiz. Klon botun davet bağlantısını yenile.")
+
+    async def _play_item(self, item, join_task=None):
         client = item["client"]
         chat_id = item["chat_id"]
-        assistant = userbot.two
         try:
-            if not assistant or not config.SESSION2:
-                raise RuntimeError("SESSION2 klon asistanı başlatılmamış.")
             if not self.calls:
                 raise RuntimeError("Klon yayın motoru başlatılmamış.")
-            # Resolve the group through the clone bot, then join the assistant
-            # with a public username or invite link. Calling get_chat_member()
-            # first can raise CHANNEL_INVALID because the assistant has no
-            # cached InputChannel/access_hash for this group yet.
-            chat = await client.get_chat(chat_id)
-            invite = chat.username or chat.invite_link
-            if not invite:
-                try:
-                    invite = await client.export_chat_invite_link(chat_id)
-                except Exception as exc:
-                    raise RuntimeError(
-                        "Klon botu grupta yönetici yap ve davet bağlantısı oluşturma izni ver."
-                    ) from exc
-
-            try:
-                await assistant.join_chat(invite)
-            except errors.UserAlreadyParticipant:
-                pass
-            except errors.InviteHashExpired:
-                raise RuntimeError("Grup davet bağlantısının süresi dolmuş. Yeni bağlantı oluştur.")
-            except errors.InviteHashInvalid:
-                raise RuntimeError("Grup davet bağlantısı geçersiz. Klon botun davet bağlantısını yenile.")
+            if join_task is not None:
+                await join_task
+            else:
+                await self._join_assistant(client, chat_id)
 
             if str(item["file_path"]).startswith("http://127.0.0.1:"):
                 await film_stream.prebuffer(item["file_path"], seconds=30)
@@ -576,7 +596,19 @@ class CloneManager:
                     chat_id=chat_id, text=panel_text, reply_markup=keyboard
                 )
         except Exception as exc:
+            if (
+                exc.__class__.__name__ == "NoAudioSourceFound"
+                and "/yt/" in str(item.get("file_path"))
+                and not item.get("progressive_fallback")
+            ):
+                await youtube_stream.close(item.get("file_path"))
+                fallback = await yt.download(item["track"].id, video=item["video"])
+                if fallback:
+                    item["file_path"] = fallback
+                    item["progressive_fallback"] = True
+                    return await self._play_item(item)
             await film_stream.close_stream(item.get("file_path"))
+            await youtube_stream.close(item.get("file_path"))
             self.active_chat = None
             logger.exception("Clone playback failed in chat %s", chat_id)
             await item["status"].edit_text(f"Yayın başlatılamadı: {str(exc)[:300]}")
@@ -612,12 +644,14 @@ class CloneManager:
                     pass
                 if self.current_item:
                     await film_stream.close_stream(self.current_item.get("file_path"))
+                    await youtube_stream.close(self.current_item.get("file_path"))
                 self.active_chat = None
                 self.current_item = None
                 if action == "stop":
                     for pending_item in self.pending:
                         if pending_item["chat_id"] == chat_id:
                             await film_stream.close_stream(pending_item.get("file_path"))
+                            await youtube_stream.close(pending_item.get("file_path"))
                     self.pending = [entry for entry in self.pending if entry["chat_id"] != chat_id]
                     try:
                         await query.message.edit_caption("⏹ <b>Yayın durduruldu.</b>\nDestek için inceleyin: @SancakMain")
@@ -646,6 +680,7 @@ class CloneManager:
             pass
         if self.current_item:
             await film_stream.close_stream(self.current_item.get("file_path"))
+            await youtube_stream.close(self.current_item.get("file_path"))
         self.active_chat = None
         self.current_item = None
         await message.reply_text("⏭ Sıradaki parçaya geçiliyor.")
@@ -667,11 +702,13 @@ class CloneManager:
         finally:
             if self.current_item:
                 await film_stream.close_stream(self.current_item.get("file_path"))
+                await youtube_stream.close(self.current_item.get("file_path"))
             self.active_chat = None
             self.current_item = None
             for pending_item in self.pending:
                 if pending_item["chat_id"] == message.chat.id:
                     await film_stream.close_stream(pending_item.get("file_path"))
+                    await youtube_stream.close(pending_item.get("file_path"))
             self.pending = [item for item in self.pending if item["chat_id"] != message.chat.id]
         await message.reply_text("⏹ Yayın durduruldu.")
 

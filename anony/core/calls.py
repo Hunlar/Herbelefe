@@ -44,8 +44,11 @@ class TgCall(PyTgCalls):
     async def stop(self, chat_id: int) -> None:
         client = await db.get_assistant(chat_id)
         from anony import film_stream
+        from anony.core.youtube_stream import youtube_stream
         for item in queue.get_queue(chat_id):
-            await film_stream.close_stream(getattr(item, 'file_path', None))
+            media_path = getattr(item, 'file_path', None)
+            await film_stream.close_stream(media_path)
+            await youtube_stream.close(media_path)
         queue.clear(chat_id)
         await db.remove_call(chat_id)
         await db.set_loop(chat_id, 0)
@@ -146,6 +149,15 @@ class TgCall(PyTgCalls):
             await self.stop(chat_id)
             await message.edit_text(_lang["error_no_call"])
         except exceptions.NoAudioSourceFound:
+            # Some FFmpeg builds cannot probe a chunked WebM stream. Retry this
+            # track through the established full-download path instead of
+            # dropping it from the queue.
+            if "/yt/" in str(media.file_path):
+                from anony.core.youtube_stream import youtube_stream
+                await youtube_stream.close(media.file_path)
+                media.file_path = await yt.download(media.id, video=media.video)
+                if media.file_path:
+                    return await self.play_media(chat_id, message, media, seek_time)
             await message.edit_text(_lang["error_no_audio"])
             await self.play_next(chat_id)
         except (ConnectionError, ConnectionNotFound, TelegramServerError,
@@ -174,9 +186,12 @@ class TgCall(PyTgCalls):
             return await self.replay(chat_id)
 
         from anony import film_stream
+        from anony.core.youtube_stream import youtube_stream
         previous = queue.get_current(chat_id)
         if previous:
-            await film_stream.close_stream(getattr(previous, 'file_path', None))
+            previous_path = getattr(previous, 'file_path', None)
+            await film_stream.close_stream(previous_path)
+            await youtube_stream.close(previous_path)
         media = queue.get_next(chat_id)
         try:
             if media.message_id:
@@ -195,7 +210,13 @@ class TgCall(PyTgCalls):
         _lang = await lang.get_lang(chat_id)
         msg = await app.send_message(chat_id=chat_id, text=_lang["play_next"])
         if not media.file_path:
-            media.file_path = await yt.download(media.id, video=media.video)
+            if not media.video:
+                try:
+                    media.file_path = await yt.start_progressive_audio(media.id)
+                except Exception:
+                    logger.exception("Progressive queued YouTube startup failed; using full download.")
+            if not media.file_path:
+                media.file_path = await yt.download(media.id, video=media.video)
             if not media.file_path:
                 await self.play_next(chat_id)
                 return await msg.edit_text(

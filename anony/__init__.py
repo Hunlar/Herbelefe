@@ -72,6 +72,8 @@ async def stop() -> None:
             pass
 
     await film_stream.close_all()
+    from anony.core.youtube_stream import youtube_stream
+    await youtube_stream.close_all()
     await app.exit()
     await userbot.exit()
     await db.close()

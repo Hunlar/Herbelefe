@@ -170,6 +170,65 @@ class YouTube:
             logger.warning("YouTube playlist fetch failed: %s", ex)
         return tracks
 
+    async def start_progressive_audio(self, video_id: str) -> str | None:
+        """Start a disk-backed WebM audio download and return after its prefix is ready."""
+        import uuid
+        from anony.core.youtube_stream import youtube_stream
+
+        self.download_dir.mkdir(parents=True, exist_ok=True)
+        stem = f"{video_id}-stream-{uuid.uuid4().hex}"
+        output_path = self.download_dir / f"{stem}.webm"
+        cookie = self.get_cookies()
+        base_opts = {
+            "outtmpl": str(self.download_dir / f"{stem}.%(ext)s"),
+            "format": "bestaudio[ext=webm]",
+            "quiet": True, "noplaylist": True, "geo_bypass": True,
+            "no_warnings": True, "overwrites": True,
+            "logger": DummyLogger(), "nocheckcertificate": True,
+            "remote_components": ["ejs:github"],
+            "extractor_args": {"youtube": {"player_client": ["mweb", "tv", "web_safari"]}},
+            "retries": 8, "fragment_retries": 8, "continuedl": True,
+            "concurrent_fragment_downloads": 4, "socket_timeout": 30,
+            "max_filesize": config.DOWNLOAD_LIMIT_BYTES,
+            "nopart": True,
+        }
+
+        def downloader(cancel_event):
+            configurations = []
+            if cookie:
+                cookie_opts = dict(base_opts)
+                cookie_opts["cookiefile"] = cookie
+                configurations.append(cookie_opts)
+            configurations.append(dict(base_opts))
+            last_error = None
+            for options in configurations:
+                options = dict(options)
+                def progress_hook(data):
+                    if cancel_event.is_set():
+                        raise yt_dlp.utils.DownloadError("Progressive download cancelled")
+                options["progress_hooks"] = [progress_hook]
+                try:
+                    with yt_dlp.YoutubeDL(options) as ydl:
+                        info = ydl.extract_info(self.base + video_id, download=True)
+                    if info:
+                        prepared = Path(self.download_dir / f"{stem}.{info.get('ext') or 'webm'}")
+                        if prepared.is_file() and prepared.stat().st_size:
+                            return str(prepared)
+                    candidates = list(self.download_dir.glob(f"{stem}.*"))
+                    candidates = [p for p in candidates if p.is_file() and not p.name.endswith(".part")]
+                    if candidates:
+                        return str(candidates[0])
+                except Exception as exc:
+                    last_error = exc
+                    logger.warning("Progressive YouTube attempt failed (%s): %s", video_id, exc)
+                    if cancel_event.is_set():
+                        break
+            if last_error:
+                logger.warning("Progressive YouTube download failed (%s): %s", video_id, last_error)
+            return None
+
+        return await youtube_stream.start(downloader, video_id, output_path)
+
     async def download(
         self, video_id: str, video: bool = False, audio_format: str | None = None
     ) -> str | None:
