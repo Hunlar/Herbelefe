@@ -498,6 +498,10 @@ class CloneManager:
                 not str(file_path).startswith("http://127.0.0.1:")
                 and not Path(file_path).is_file()
             ):
+                try:
+                    await join_task
+                except Exception:
+                    pass
                 return await status.edit_text("İndirme başarısız. COOKIES_URL ayarını kontrol et.")
             item = {"client": client, "chat_id": chat_id, "track": track,
                     "file_path": file_path, "video": video, "status": status,
