@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pyrogram import filters, types
 
-from anony import anon, app, config, db, lang, queue, tg, yt
+from anony import anon, app, config, db, lang, logger, queue, tg, yt
 from anony.helpers import buttons, utils
 from anony.helpers._custom_emoji import random_pack_emoji, pack_caption_entities
 from anony.helpers._play import checkUB
@@ -123,7 +123,16 @@ async def play_hndlr(
             file.file_path = fname
         else:
             await sent.edit_text(m.lang["play_downloading"])
-            file.file_path = await yt.download(file.id, video=video)
+            # Audio can be streamed as soon as yt-dlp has written an initial
+            # WebM buffer. Video keeps the completed-file path for MP4 safety.
+            if not video:
+                try:
+                    from anony.core.youtube_stream import youtube_stream
+                    file.file_path = await yt.start_progressive_audio(file.id)
+                except Exception:
+                    logger.exception("Progressive YouTube startup failed; using full download.")
+            if not file.file_path:
+                file.file_path = await yt.download(file.id, video=video)
 
     await anon.play_media(chat_id=m.chat.id, message=sent, media=file)
     if not tracks:
