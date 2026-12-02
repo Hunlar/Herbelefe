@@ -149,6 +149,15 @@ class TgCall(PyTgCalls):
             await self.stop(chat_id)
             await message.edit_text(_lang["error_no_call"])
         except exceptions.NoAudioSourceFound:
+            # Some FFmpeg builds cannot probe a chunked WebM stream. Retry this
+            # track through the established full-download path instead of
+            # dropping it from the queue.
+            if "/yt/" in str(media.file_path):
+                from anony.core.youtube_stream import youtube_stream
+                await youtube_stream.close(media.file_path)
+                media.file_path = await yt.download(media.id, video=media.video)
+                if media.file_path:
+                    return await self.play_media(chat_id, message, media, seek_time)
             await message.edit_text(_lang["error_no_audio"])
             await self.play_next(chat_id)
         except (ConnectionError, ConnectionNotFound, TelegramServerError,
