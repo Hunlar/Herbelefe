@@ -5,7 +5,6 @@ bytes and only closes after yt-dlp has completed. This is intended for
 streamable audio containers; video keeps the existing completed-file path.
 """
 import asyncio
-import logging
 import secrets
 import threading
 from pathlib import Path
@@ -42,7 +41,6 @@ class YouTubeStreamManager:
                 return
             app = web.Application(client_max_size=1024)
             app.router.add_get("/yt/{token}", self._handle)
-            app.router.add_head("/yt/{token}", self._handle)
             runner = web.AppRunner(app, access_log=None)
             await runner.setup()
             site = web.TCPSite(runner, "127.0.0.1", 0)
@@ -54,13 +52,13 @@ class YouTubeStreamManager:
             self.runner = runner
             self.base_url = f"http://127.0.0.1:{sockets[0].getsockname()[1]}"
 
-    async def start(self, downloader, video_id):
+    async def start(self, downloader, video_id, output_path):
         """Start downloader and return URL once a safe initial buffer exists."""
         await self._ensure_server()
         token = secrets.token_urlsafe(24)
         cancel = threading.Event()
         entry = {
-            "path": None, "task": None, "cancel": cancel,
+            "path": Path(output_path), "task": None, "cancel": cancel,
             "error": None, "done": False, "closed": False,
         }
         self.entries[token] = entry
@@ -101,11 +99,11 @@ class YouTubeStreamManager:
         if not entry or entry["closed"]:
             raise web.HTTPNotFound(text="YouTube akışı bulunamadı veya kapatıldı.")
         if request.method == "HEAD":
-            return web.Response(status=200, headers={"Content-Type": "audio/webm"})
+            return web.Response(status=200, headers={"Content-Type": "application/octet-stream"})
         response = web.StreamResponse(
             status=200,
             headers={
-                "Content-Type": "audio/webm",
+                "Content-Type": "application/octet-stream",
                 "Cache-Control": "no-store",
                 "Accept-Ranges": "none",
                 "Connection": "close",
