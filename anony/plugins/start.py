@@ -131,8 +131,8 @@ async def voice_chat_lifecycle_notice(_, message: types.Message):
         if getattr(message, "video_chat_started", None):
             notice = await app.send_message(
                 message.chat.id,
-                "🎙️ <b>Sesli sohbet başladı!</b>\\n"
-                "🎞️ Eski filmlerin, unutulmaz sahnelerin ve güzel anıların tadı bir başka…\\n"
+                "🎙️ <b>Sesli sohbet başladı!</b>\n"
+                "🎞️ Eski filmlerin, unutulmaz sahnelerin ve güzel anıların tadı bir başka…\n"
                 "🍿 Sancak Box ile nostalji yeniden canlanıyor!"
             )
             await delete_after(notice)
