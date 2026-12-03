@@ -143,5 +143,6 @@ async def voice_chat_lifecycle_notice(_, message: types.Message):
                 message.chat.id,
                 f"🔴 <b>Sesli sohbet sona erdi.</b>{elapsed}\nKatılan herkese teşekkürler!"
             )
+            await delete_after(notice)
     except Exception:
         pass
