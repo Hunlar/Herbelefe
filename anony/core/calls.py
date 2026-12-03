@@ -110,15 +110,15 @@ class TgCall(PyTgCalls):
                 media.time = 1
                 if media.video and str(media.url) == "Sancak Box":
                     notice = (
-                        f"🎬 <b>Film zamanı!</b>\\n"
-                        f"🍿 <b>{html.escape(media.title)}</b>\\n"
-                        f"⏱ Süre: {html.escape(str(media.duration))}\\n"
+                        f"🎬 <b>Film zamanı!</b>\n"
+                        f"🍿 <b>{html.escape(media.title)}</b>\n"
+                        f"⏱ Süre: {html.escape(str(media.duration))}\n"
                         "Işığı kapat, keyfine bak. İyi seyirler! 🍿"
                     )
                 else:
                     notice = (
-                        f"🔊 <b>Sesli sohbet yayında!</b>\\n"
-                        f"🎶 {html.escape(media.title)}\\n"
+                        f"🔊 <b>Sesli sohbet yayında!</b>\n"
+                        f"🎶 {html.escape(media.title)}\n"
                         "İyi dinlemeler!"
                     )
                 try:
