@@ -121,3 +121,25 @@ async def delete_group_commands(_, message: types.Message):
         await message.delete()
     except Exception:
         pass
+
+
+@app.on_message(filters.service & filters.group, group=-1)
+async def voice_chat_lifecycle_notice(_, message: types.Message):
+    """Announce when a group voice/video chat is opened or closed."""
+    try:
+        if getattr(message, "video_chat_started", None):
+            actor = message.from_user.mention if message.from_user else "Bir yönetici"
+            await app.send_message(
+                message.chat.id,
+                f"🎙️ <b>Sesli sohbet başladı!</b>\\n👤 Başlatan: {actor}\\nHerkes yerini alsın, keyifli sohbetler!"
+            )
+        elif (ended := getattr(message, "video_chat_ended", None)) is not None:
+            duration = getattr(ended, "duration", 0) or 0
+            minutes, seconds = divmod(duration, 60)
+            elapsed = f"\\n⏱ Süre: {minutes} dk. {seconds} sn." if duration else ""
+            await app.send_message(
+                message.chat.id,
+                f"🔴 <b>Sesli sohbet sona erdi.</b>{elapsed}\\nKatılan herkese teşekkürler!"
+            )
+    except Exception:
+        logger.exception("Voice chat lifecycle notice failed.")
