@@ -4,6 +4,7 @@
 
 
 import asyncio
+import html
 
 from ntgcalls import (ConnectionNotFound, TelegramServerError,
                       RTMPStreamingUnsupported, ConnectionError,
@@ -106,6 +107,15 @@ class TgCall(PyTgCalls):
             )
             if not seek_time:
                 media.time = 1
+                notice = (
+                    f"🎬 <b>Film zamanı!</b>\n🍿 {html.escape(media.title)}\nİyi seyirler!"
+                    if media.video and str(media.url) == "Sancak Box"
+                    else f"🔊 <b>Sesli sohbet yayında!</b>\n🎶 {html.escape(media.title)}\nİyi dinlemeler!"
+                )
+                try:
+                    await app.send_message(chat_id, notice)
+                except Exception:
+                    logger.exception("Playback start notice could not be sent.")
                 await db.add_call(chat_id)
                 text = _lang["play_media"].format(
                     ("https://t.me/sancakmain" if media.url == "Sancak Box" else media.url),

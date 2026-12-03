@@ -33,6 +33,26 @@ class Bot(pyrogram.Client):
         """
         await super().start()
         self.id = self.me.id
+        commands = [
+            pyrogram.types.BotCommand("start", "Ana menüyü aç"),
+            pyrogram.types.BotCommand("help", "Yardım ve komutlar"),
+            pyrogram.types.BotCommand("play", "Şarkı veya bağlantı oynat"),
+            pyrogram.types.BotCommand("vplay", "Video oynat"),
+            pyrogram.types.BotCommand("film", "Film ve dizi kataloğu"),
+            pyrogram.types.BotCommand("hplay", "Film veya dizi ara"),
+            pyrogram.types.BotCommand("dizi", "Dizi ara"),
+            pyrogram.types.BotCommand("pause", "Yayını duraklat"),
+            pyrogram.types.BotCommand("resume", "Yayına devam et"),
+            pyrogram.types.BotCommand("skip", "Sonraki içeriğe geç"),
+            pyrogram.types.BotCommand("stop", "Yayını durdur"),
+            pyrogram.types.BotCommand("queue", "Yayın sırasını göster"),
+            pyrogram.types.BotCommand("settings", "Grup ayarları"),
+            pyrogram.types.BotCommand("clone", "Kendi müzik botunu oluştur"),
+        ]
+        try:
+            await self.set_bot_commands(commands)
+        except Exception:
+            logger.exception("Could not register Telegram bot command menu.")
         self.name = self.me.first_name
         self.username = self.me.username
         self.mention = self.me.mention

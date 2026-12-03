@@ -168,7 +168,32 @@ class CloneManager:
         client.add_handler(CallbackQueryHandler(self.control_handler, filters.regex(r"^clone:")))
         client.add_handler(CallbackQueryHandler(self.film_callback_handler, filters.regex(r"^clonefilm:")))
         client.clone_id = bot_id
+        client.add_handler(
+            MessageHandler(
+                self.delete_group_command_handler,
+                filters.regex(r"^/[A-Za-z0-9_]+(?:@[A-Za-z0-9_]+)?(?:\s|$)") & filters.group,
+            ),
+            group=-1,
+        )
         await client.start()
+        try:
+            await client.set_bot_commands([
+                types.BotCommand("start", "Ana menüyü aç"),
+                types.BotCommand("help", "Yardım ve komutlar"),
+                types.BotCommand("play", "Şarkı veya bağlantı oynat"),
+                types.BotCommand("vplay", "Video oynat"),
+                types.BotCommand("film", "Film ve dizi kataloğu"),
+                types.BotCommand("hplay", "Film veya dizi ara"),
+                types.BotCommand("dizi", "Dizi ara"),
+                types.BotCommand("pause", "Yayını duraklat"),
+                types.BotCommand("resume", "Yayına devam et"),
+                types.BotCommand("skip", "Sonraki içeriğe geç"),
+                types.BotCommand("stop", "Yayını durdur"),
+                types.BotCommand("queue", "Yayın sırasını göster"),
+                types.BotCommand("settings", "Grup ayarları"),
+            ])
+        except Exception:
+            logger.exception("Could not register command menu for clone bot %s", bot_id)
         client.clone_username = info.get("username")
         self.clients[bot_id] = client
         try:
@@ -320,6 +345,12 @@ class CloneManager:
                     logger.exception("Clone film playback failed.")
                     await status.edit_text(f"Film başlatılamadı: {str(exc)[:250]}")
 
+
+    async def delete_group_command_handler(self, client, message):
+        try:
+            await message.delete()
+        except Exception:
+            pass
 
     async def track_group_handler(self, client, message):
         """Keep the clone-to-group registry current whenever the bot sees a group message."""
@@ -567,6 +598,14 @@ class CloneManager:
             self.active_chat = chat_id
             self.current_client = client
             self.current_item = item
+            try:
+                if item["video"]:
+                    notice = f"🎬 <b>Film zamanı!</b>\n🍿 {item['track'].title}\nİyi seyirler!"
+                else:
+                    notice = f"🔊 <b>Sesli sohbet yayında!</b>\n🎶 {item['track'].title}\nİyi dinlemeler!"
+                await client.send_message(chat_id, notice)
+            except Exception:
+                logger.exception("Clone playback start notice could not be sent.")
             keyboard = types.InlineKeyboardMarkup([
                 [
                     types.InlineKeyboardButton("🟢 ▶️", callback_data="clone:resume"),
