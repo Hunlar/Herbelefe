@@ -52,15 +52,20 @@ def classify_title(value):
             "season": None, "episode": None}
 
 
+def _remove_channel_refs(value):
+    """Remove public channel handles/URLs from every title source."""
+    value = re.sub(r"https?://\\S+", " ", value or "")
+    value = re.sub(r"(?<![\\w])@[A-Za-z0-9_]{3,}", " ", value)
+    return re.sub(r"\\s+", " ", value).strip(" -|")
+
+
 def _caption_title(value):
     value = (value or "").strip()
     if not value:
         return ""
     lines = [line.strip() for line in value.splitlines() if line.strip()]
     title = lines[0] if lines else value
-    title = re.sub(r"https?://\S+", " ", title)
-    title = re.sub(r"@[A-Za-z0-9_]+", " ", title)
-    return re.sub(r"\s+", " ", title).strip(" -|")[:300]
+    return _remove_channel_refs(title)[:300]
 
 
 def display_title(record):
