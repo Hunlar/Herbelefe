@@ -19,6 +19,7 @@ from pytgcalls.pytgcalls_session import PyTgCallsSession
 from anony import (app, config, db, lang, logger,
                    queue, thumb, userbot, yt)
 from anony.helpers import Media, Track, buttons
+from anony.core.message_cleanup import delete_after
 from anony.helpers._custom_emoji import random_pack_emoji
 
 
@@ -121,7 +122,8 @@ class TgCall(PyTgCalls):
                         "İyi dinlemeler!"
                     )
                 try:
-                    await app.send_message(chat_id, notice)
+                    notice_message = await app.send_message(chat_id, notice)
+                    await delete_after(notice_message)
                 except Exception:
                     logger.exception("Playback start notice could not be sent.")
                 await db.add_call(chat_id)
