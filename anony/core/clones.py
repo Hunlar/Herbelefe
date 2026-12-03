@@ -600,9 +600,9 @@ class CloneManager:
             self.current_item = item
             try:
                 if item["video"]:
-                    notice = f"🎬 <b>Film zamanı!</b>\\n🍿 {item['track'].title}\\nİyi seyirler!"
+                    notice = f"🎬 <b>Film zamanı!</b>\n🍿 {item['track'].title}\nİyi seyirler!"
                 else:
-                    notice = f"🔊 <b>Sesli sohbet yayında!</b>\\n🎶 {item['track'].title}\\nİyi dinlemeler!"
+                    notice = f"🔊 <b>Sesli sohbet yayında!</b>\n🎶 {item['track'].title}\nİyi dinlemeler!"
                 await client.send_message(chat_id, notice)
             except Exception:
                 logger.exception("Clone playback start notice could not be sent.")
