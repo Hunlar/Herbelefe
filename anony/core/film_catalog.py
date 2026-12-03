@@ -54,9 +54,9 @@ def classify_title(value):
 
 def _remove_channel_refs(value):
     """Remove public channel handles/URLs from every title source."""
-    value = re.sub(r"https?://\\S+", " ", value or "")
-    value = re.sub(r"(?<![\\w])@[A-Za-z0-9_]{3,}", " ", value)
-    return re.sub(r"\\s+", " ", value).strip(" -|")
+    value = re.sub(r"https?://\S+", " ", value or "")
+    value = re.sub(r"(?<![\w])@[A-Za-z0-9_]{3,}", " ", value)
+    return re.sub(r"\s+", " ", value).strip(" -|")
 
 
 def _caption_title(value):
