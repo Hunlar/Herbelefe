@@ -421,16 +421,16 @@ class CloneManager:
         text = await lang.get_lang(message.chat.id)
         if len(message.command) > 1 and message.command[1] == "help":
             return await message.reply_text(
-                "<b>Yardım / Komutlar</b>\\n\\n"
-                "/play şarkı adı veya bağlantı - Müzik oynat\\n"
-                "/vplay şarkı adı veya bağlantı - Video oynat\\n"
-                "/Hplay içerik adı - Film ve dizi ara\\n"
-                "/film - Arşivdeki tüm videoları listele ve oynat\\n"
-                "/dizi dizi adı - Dizi arşivinde ara ve oynat\\n"
-                "/pause - Duraklat\\n"
-                "/resume - Devam ettir\\n"
-                "/skip - Sonraki parça\\n"
-                "/queue - Sırayı göster\\n"
+                "<b>Yardım / Komutlar</b>\n\n"
+                "/play şarkı adı veya bağlantı - Müzik oynat\n"
+                "/vplay şarkı adı veya bağlantı - Video oynat\n"
+                "/Hplay içerik adı - Film ve dizi ara\n"
+                "/film - Arşivdeki tüm videoları listele ve oynat\n"
+                "/dizi dizi adı - Dizi arşivinde ara ve oynat\n"
+                "/pause - Duraklat\n"
+                "/resume - Devam ettir\n"
+                "/skip - Sonraki parça\n"
+                "/queue - Sırayı göster\n"
                 "/stop - Yayını durdur",
                 reply_markup=types.InlineKeyboardMarkup([
                     [types.InlineKeyboardButton("🎬 Sancak Box", callback_data="fc:info")]
