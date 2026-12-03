@@ -114,7 +114,7 @@ async def register_seen_group(_, message: types.Message):
 
 
 
-@app.on_message(filters.regex(r"^/[A-Za-z0-9_]+(?:@[A-Za-z0-9_]+)?(?:\\s|$)") & filters.group, group=-1)
+@app.on_message(filters.regex(r"^/[A-Za-z0-9_]+(?:@[A-Za-z0-9_]+)?(?:\s|$)") & filters.group, group=-1)
 async def delete_group_commands(_, message: types.Message):
     """Delete slash commands from group chat while allowing command handlers to run."""
     try:
