@@ -11,6 +11,7 @@ from pytgcalls import PyTgCalls, types as call_types, exceptions
 from anony import app, config, db, film_archive, film_stream, lang, logger, userbot, yt
 from anony.helpers import Track
 from anony.core.youtube_stream import youtube_stream
+from anony.core.message_cleanup import delete_after
 
 class CloneManager:
     """Runs BotFather-created clone bots on the same Heroku worker."""
@@ -354,7 +355,7 @@ class CloneManager:
         try:
             if getattr(message, "video_chat_started", None):
                 actor = message.from_user.mention if message.from_user else "Bir yönetici"
-                await client.send_message(
+                notice = await client.send_message(
                     message.chat.id,
                     f"🎙️ <b>Sesli sohbet başladı!</b>\n👤 Başlatan: {actor}\nHerkes yerini alsın, keyifli sohbetler!"
                 )
@@ -626,7 +627,8 @@ class CloneManager:
                     notice = f"🎬 <b>Film zamanı!</b>\n🍿 {item['track'].title}\nİyi seyirler!"
                 else:
                     notice = f"🔊 <b>Sesli sohbet yayında!</b>\n🎶 {item['track'].title}\nİyi dinlemeler!"
-                await client.send_message(chat_id, notice)
+                notice_message = await client.send_message(chat_id, notice)
+                await delete_after(notice_message)
             except Exception:
                 logger.exception("Clone playback start notice could not be sent.")
             keyboard = types.InlineKeyboardMarkup([

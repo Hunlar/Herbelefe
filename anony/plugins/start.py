@@ -7,6 +7,7 @@ from pyrogram import enums, filters, types
 
 from anony import app, config, db, lang
 from anony.helpers import buttons, utils
+from anony.core.message_cleanup import delete_after
 
 
 @app.on_message(filters.command(["help"]) & filters.private & ~app.bl_users)
@@ -129,17 +130,19 @@ async def voice_chat_lifecycle_notice(_, message: types.Message):
     try:
         if getattr(message, "video_chat_started", None):
             actor = message.from_user.mention if message.from_user else "Bir yönetici"
-            await app.send_message(
+            notice = await app.send_message(
                 message.chat.id,
                 f"🎙️ <b>Sesli sohbet başladı!</b>\n👤 Başlatan: {actor}\nHerkes yerini alsın, keyifli sohbetler!"
             )
+            await delete_after(notice)
         elif (ended := getattr(message, "video_chat_ended", None)) is not None:
             duration = getattr(ended, "duration", 0) or 0
             minutes, seconds = divmod(duration, 60)
             elapsed = f"\n⏱ Süre: {minutes} dk. {seconds} sn." if duration else ""
-            await app.send_message(
+            notice = await app.send_message(
                 message.chat.id,
                 f"🔴 <b>Sesli sohbet sona erdi.</b>{elapsed}\nKatılan herkese teşekkürler!"
             )
+            await delete_after(notice)
     except Exception:
         pass
