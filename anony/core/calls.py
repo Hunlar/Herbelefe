@@ -107,11 +107,19 @@ class TgCall(PyTgCalls):
             )
             if not seek_time:
                 media.time = 1
-                notice = (
-                    f"🎬 <b>Film zamanı!</b>\n🍿 {html.escape(media.title)}\nİyi seyirler!"
-                    if media.video and str(media.url) == "Sancak Box"
-                    else f"🔊 <b>Sesli sohbet yayında!</b>\n🎶 {html.escape(media.title)}\nİyi dinlemeler!"
-                )
+                if media.video and str(media.url) == "Sancak Box":
+                    notice = (
+                        f"🎬 <b>Film zamanı!</b>\\n"
+                        f"🍿 <b>{html.escape(media.title)}</b>\\n"
+                        f"⏱ Süre: {html.escape(str(media.duration))}\\n"
+                        "Işığı kapat, keyfine bak. İyi seyirler! 🍿"
+                    )
+                else:
+                    notice = (
+                        f"🔊 <b>Sesli sohbet yayında!</b>\\n"
+                        f"🎶 {html.escape(media.title)}\\n"
+                        "İyi dinlemeler!"
+                    )
                 try:
                     await app.send_message(chat_id, notice)
                 except Exception:
