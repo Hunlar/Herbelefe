@@ -129,10 +129,11 @@ async def voice_chat_lifecycle_notice(_, message: types.Message):
     """Announce when a group voice/video chat is opened or closed."""
     try:
         if getattr(message, "video_chat_started", None):
-            actor = message.from_user.mention if message.from_user else "Bir yönetici"
             notice = await app.send_message(
                 message.chat.id,
-                f"🎙️ <b>Sesli sohbet başladı!</b>\n👤 Başlatan: {actor}\nHerkes yerini alsın, keyifli sohbetler!"
+                "🎙️ <b>Sesli sohbet başladı!</b>\\n"
+                "🎞️ Eski filmlerin, unutulmaz sahnelerin ve güzel anıların tadı bir başka…\\n"
+                "🍿 Sancak Box ile nostalji yeniden canlanıyor!"
             )
             await delete_after(notice)
         elif (ended := getattr(message, "video_chat_ended", None)) is not None:
