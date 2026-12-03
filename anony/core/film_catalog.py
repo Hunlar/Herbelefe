@@ -192,13 +192,28 @@ class FilmCatalog:
                         parsed = filename_parsed
                 record.update(parsed)
                 changed.append((record["_id"], parsed))
-            elif record.get("media_type") == "series" and not record.get("series_key"):
-                parsed = classify_title(title)
-                record.update(parsed)
-                changed.append((record["_id"], parsed))
+            elif record.get("media_type") == "series":
+                # Existing series metadata may contain a channel handle from an
+                # older index. Clean its public grouping title without touching
+                # episode/season numbers or the original archive caption.
+                clean_series_title = _remove_channel_refs(record.get("series_title") or "")
+                if not clean_series_title:
+                    parsed = classify_title(title)
+                    if parsed["media_type"] == "series":
+                        clean_series_title = parsed["series_title"]
+                updates = {}
+                if clean_series_title and clean_series_title != record.get("series_title"):
+                    updates["series_title"] = clean_series_title
+                    record["series_title"] = clean_series_title
+                clean_key = normalize(clean_series_title) if clean_series_title else ""
+                if clean_key and clean_key != record.get("series_key"):
+                    updates["series_key"] = clean_key
+                    record["series_key"] = clean_key
+                if updates:
+                    changed.append((record["_id"], updates))
             record["_display_title"] = title
-        for record_id, parsed in changed:
-            await film_archive.collection.update_one({"_id": record_id}, {"$set": parsed})
+        for record_id, updates in changed:
+            await film_archive.collection.update_one({"_id": record_id}, {"$set": updates})
         return records
 
     def _movie_groups(self, records):
