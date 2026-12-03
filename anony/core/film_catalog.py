@@ -79,6 +79,7 @@ def display_title(record):
     ]
     generic = {"", "video", "file", "document", "başlıksız video"}
     for candidate in candidates:
+        candidate = _remove_channel_refs(candidate)
         candidate = re.sub(r"\s+", " ", candidate).strip(" .-_")
         if candidate.lower().endswith((".mp4", ".mkv", ".m4v", ".mov", ".webm", ".avi")):
             candidate = Path(candidate).stem
