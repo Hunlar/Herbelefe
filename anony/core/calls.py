@@ -108,9 +108,9 @@ class TgCall(PyTgCalls):
             if not seek_time:
                 media.time = 1
                 notice = (
-                    f"🎬 <b>Film zamanı!</b>\\n🍿 {html.escape(media.title)}\\nİyi seyirler!"
+                    f"🎬 <b>Film zamanı!</b>\n🍿 {html.escape(media.title)}\nİyi seyirler!"
                     if media.video and str(media.url) == "Sancak Box"
-                    else f"🔊 <b>Sesli sohbet yayında!</b>\\n🎶 {html.escape(media.title)}\\nİyi dinlemeler!"
+                    else f"🔊 <b>Sesli sohbet yayında!</b>\n🎶 {html.escape(media.title)}\nİyi dinlemeler!"
                 )
                 try:
                     await app.send_message(chat_id, notice)
