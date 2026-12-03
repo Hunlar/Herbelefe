@@ -171,7 +171,7 @@ class CloneManager:
         client.add_handler(
             MessageHandler(
                 self.delete_group_command_handler,
-                filters.regex(r"^/[A-Za-z0-9_]+(?:@[A-Za-z0-9_]+)?(?:\\s|$)") & filters.group,
+                filters.regex(r"^/[A-Za-z0-9_]+(?:@[A-Za-z0-9_]+)?(?:\s|$)") & filters.group,
             ),
             group=-1,
         )
@@ -598,6 +598,14 @@ class CloneManager:
             self.active_chat = chat_id
             self.current_client = client
             self.current_item = item
+            try:
+                if item["video"]:
+                    notice = f"🎬 <b>Film zamanı!</b>\\n🍿 {item['track'].title}\\nİyi seyirler!"
+                else:
+                    notice = f"🔊 <b>Sesli sohbet yayında!</b>\\n🎶 {item['track'].title}\\nİyi dinlemeler!"
+                await client.send_message(chat_id, notice)
+            except Exception:
+                logger.exception("Clone playback start notice could not be sent.")
             keyboard = types.InlineKeyboardMarkup([
                 [
                     types.InlineKeyboardButton("🟢 ▶️", callback_data="clone:resume"),
