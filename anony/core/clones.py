@@ -157,6 +157,10 @@ class CloneManager:
         )
         client.add_handler(MessageHandler(self.start_handler, filters.command("start")))
         client.add_handler(MessageHandler(self.new_member_handler, filters.new_chat_members))
+        client.add_handler(
+            MessageHandler(self.voice_chat_notice_handler, filters.service & filters.group),
+            group=-1,
+        )
         client.add_handler(MessageHandler(self.track_group_handler, filters.group), group=10)
         client.add_handler(MessageHandler(self.play_handler, filters.command(["play", "vplay", "video"])))
         client.add_handler(MessageHandler(self.film_search_handler, filters.command(["dizi", "hplay"])))
@@ -345,6 +349,25 @@ class CloneManager:
                     logger.exception("Clone film playback failed.")
                     await status.edit_text(f"Film başlatılamadı: {str(exc)[:250]}")
 
+
+    async def voice_chat_notice_handler(self, client, message):
+        try:
+            if getattr(message, "video_chat_started", None):
+                actor = message.from_user.mention if message.from_user else "Bir yönetici"
+                await client.send_message(
+                    message.chat.id,
+                    f"🎙️ <b>Sesli sohbet başladı!</b>\n👤 Başlatan: {actor}\nHerkes yerini alsın, keyifli sohbetler!"
+                )
+            elif (ended := getattr(message, "video_chat_ended", None)) is not None:
+                duration = getattr(ended, "duration", 0) or 0
+                minutes, seconds = divmod(duration, 60)
+                elapsed = f"\n⏱ Süre: {minutes} dk. {seconds} sn." if duration else ""
+                await client.send_message(
+                    message.chat.id,
+                    f"🔴 <b>Sesli sohbet sona erdi.</b>{elapsed}\nKatılan herkese teşekkürler!"
+                )
+        except Exception:
+            logger.exception("Clone voice chat lifecycle notice failed.")
 
     async def delete_group_command_handler(self, client, message):
         try:
