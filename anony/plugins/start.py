@@ -17,7 +17,7 @@ async def _help(_, m: types.Message):
         caption=(
             '<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> '
             + m.lang["help_menu"]
-            + '\\n\\n<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> '
+            + '\n\n<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> '
             + '<b>Clone Özelliği</b>: Her kullanıcı /clone komutuyla kendi müzik botunu oluşturabilir. '
             + 'Ayrıntı için /start clone yaz.'
         ),
