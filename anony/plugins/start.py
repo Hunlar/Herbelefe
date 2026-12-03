@@ -112,3 +112,12 @@ async def register_seen_group(_, message: types.Message):
         if not await db.is_chat(message.chat.id):
             await db.add_chat(message.chat.id)
 
+
+
+@app.on_message(filters.regex(r"^/[A-Za-z0-9_]+(?:@[A-Za-z0-9_]+)?(?:\\s|$)") & filters.group, group=-1)
+async def delete_group_commands(_, message: types.Message):
+    """Delete slash commands from group chat while allowing command handlers to run."""
+    try:
+        await message.delete()
+    except Exception:
+        pass
