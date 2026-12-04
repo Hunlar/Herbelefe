@@ -8,11 +8,11 @@ import asyncio
 import secrets
 from urllib.parse import urlsplit
 
-from aiohttp import web
+from aiohttp import web, ClientConnectionError
 
 CHUNK_SIZE = 1024 * 1024
 PREBUFFER_SECONDS = 30
-PREBUFFER_MAX_BYTES = 96 * 1024 * 1024
+PREBUFFER_MAX_BYTES = 32 * 1024 * 1024
 
 
 class FilmStreamManager:
@@ -65,7 +65,7 @@ class FilmStreamManager:
                 "buffer": bytearray(),
                 "buffer_ready": False,
                 "prefetch_lock": asyncio.Lock(),
-                "semaphore": asyncio.Semaphore(3),
+                "semaphore": asyncio.Semaphore(2),
             }
         return f"{self._base_url}/film/{token}"
 
@@ -194,8 +194,12 @@ class FilmStreamManager:
                             break
                     if remaining:
                         raise RuntimeError(f"Telegram akışı {remaining} bayt eksik döndü.")
-            except (ConnectionResetError, asyncio.CancelledError):
+            except asyncio.CancelledError:
                 raise
+            except (ConnectionResetError, ClientConnectionError):
+                # The player disconnected; release the request without treating
+                # a closed HTTP transport as a stream failure.
+                return response
             except Exception:
                 # Never fabricate bytes after headers have been sent.
                 try:

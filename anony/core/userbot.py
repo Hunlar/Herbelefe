@@ -31,9 +31,9 @@ class Userbot(Client):
                     api_id=config.API_ID,
                     api_hash=config.API_HASH,
                     session_string=session,
-                    workers=16,
+                    workers=4,
                     sleep_threshold=10,
-                    max_concurrent_transmissions=10,
+                    max_concurrent_transmissions=3,
                 ),
             )
 
