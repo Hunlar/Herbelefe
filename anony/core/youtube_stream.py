@@ -1,8 +1,7 @@
-"""Progressive local HTTP streams for growing YouTube audio files.
+"""Progressive local HTTP streams for growing YouTube audio/video files.
 
 The downloader writes to disk (never RAM). The HTTP endpoint waits for new
-bytes and only closes after yt-dlp has completed. This is intended for
-streamable audio containers; video keeps the existing completed-file path.
+bytes and only closes after yt-dlp has completed.
 """
 import asyncio
 import logging
@@ -51,7 +50,7 @@ class YouTubeStreamManager:
             self.runner = runner
             self.base_url = f"http://127.0.0.1:{sockets[0].getsockname()[1]}"
 
-    async def start(self, downloader, video_id, output_path):
+    async def start(self, downloader, video_id, output_path, content_type="application/octet-stream"):
         """Start downloader and return URL once a safe initial buffer exists."""
         await self._ensure_server()
         token = secrets.token_urlsafe(24)
@@ -59,6 +58,7 @@ class YouTubeStreamManager:
         entry = {
             "path": Path(output_path), "task": None, "cancel": cancel,
             "error": None, "done": False, "closed": False,
+            "content_type": content_type,
         }
         self.entries[token] = entry
 
@@ -106,11 +106,11 @@ class YouTubeStreamManager:
         if not entry or entry["closed"]:
             raise web.HTTPNotFound(text="YouTube akışı bulunamadı veya kapatıldı.")
         if request.method == "HEAD":
-            return web.Response(status=200, headers={"Content-Type": "application/octet-stream"})
+            return web.Response(status=200, headers={"Content-Type": entry.get("content_type", "application/octet-stream")})
         response = web.StreamResponse(
             status=200,
             headers={
-                "Content-Type": "application/octet-stream",
+                "Content-Type": entry.get("content_type", "application/octet-stream"),
                 "Cache-Control": "no-store",
                 "Accept-Ranges": "none",
                 "Connection": "close",
