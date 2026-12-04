@@ -170,8 +170,8 @@ class YouTube:
             logger.warning("YouTube playlist fetch failed: %s", ex)
         return tracks
 
-    async def start_progressive_audio(self, video_id: str) -> str | None:
-        """Start a disk-backed WebM audio download and return after its prefix is ready."""
+    async def start_progressive_media(self, video_id: str, video: bool = False) -> str | None:
+        """Download YouTube media to disk and expose it as soon as its prefix is playable."""
         import uuid
         from anony.core.youtube_stream import youtube_stream
 
@@ -179,9 +179,16 @@ class YouTube:
         stem = f"{video_id}-stream-{uuid.uuid4().hex}"
         output_path = self.download_dir / f"{stem}.webm"
         cookie = self.get_cookies()
+        # Progressive video must use a single-file WebM format so FFmpeg can
+        # read the growing file. Separate video+audio formats need a merge and
+        # cannot be played until that merge has finished.
+        format_selector = (
+            "best[ext=webm][height<=720]/best[ext=webm]"
+            if video else "bestaudio[ext=webm]"
+        )
         base_opts = {
             "outtmpl": str(self.download_dir / f"{stem}.%(ext)s"),
-            "format": "bestaudio[ext=webm]",
+            "format": format_selector,
             "quiet": True, "noplaylist": True, "geo_bypass": True,
             "no_warnings": True, "overwrites": True,
             "logger": DummyLogger(), "nocheckcertificate": True,
@@ -227,7 +234,16 @@ class YouTube:
                 logger.warning("Progressive YouTube download failed (%s): %s", video_id, last_error)
             return None
 
-        return await youtube_stream.start(downloader, video_id, output_path)
+        return await youtube_stream.start(
+            downloader,
+            video_id,
+            output_path,
+            content_type="video/webm" if video else "audio/webm",
+        )
+
+    async def start_progressive_audio(self, video_id: str) -> str | None:
+        """Backward-compatible wrapper for progressive audio playback."""
+        return await self.start_progressive_media(video_id, video=False)
 
     async def download(
         self, video_id: str, video: bool = False, audio_format: str | None = None
