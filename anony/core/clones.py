@@ -153,7 +153,8 @@ class CloneManager:
             api_hash=config.API_HASH,
             bot_token=token,
             in_memory=True,
-            max_concurrent_transmissions=7,
+            workers=2,
+            max_concurrent_transmissions=2,
             parse_mode=enums.ParseMode.HTML,
         )
         client.add_handler(MessageHandler(self.start_handler, filters.command("start")))
@@ -207,7 +208,6 @@ class CloneManager:
         except ImportError:
             # Plugin modules are loaded after the initial clone boot.
             pass
-        await self.sync_dialog_groups(client)
         logger.info("Clone bot started: @%s", info.get("username"))
         return client
 
@@ -392,25 +392,6 @@ class CloneManager:
             }},
             upsert=True,
         )
-
-    async def sync_dialog_groups(self, client):
-        """Backfill groups already visible in this clone bot's dialog list."""
-        try:
-            async for dialog in client.get_dialogs():
-                chat = dialog.chat
-                if chat and chat.type in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP):
-                    await self.collection.database.clone_chats.update_one(
-                        {"bot_id": client.clone_id, "chat_id": chat.id},
-                        {"$set": {
-                            "bot_id": client.clone_id,
-                            "chat_id": chat.id,
-                            "chat_title": chat.title,
-                            "last_seen": int(time.time()),
-                        }},
-                        upsert=True,
-                    )
-        except Exception:
-            logger.exception("Could not backfill existing groups for clone bot %s", client.clone_id)
 
     async def new_member_handler(self, client, message):
         if any(member.id == client.me.id for member in (message.new_chat_members or [])):
