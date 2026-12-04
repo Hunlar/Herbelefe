@@ -123,14 +123,13 @@ async def play_hndlr(
             file.file_path = fname
         else:
             await sent.edit_text(m.lang["play_downloading"])
-            # Audio can be streamed as soon as yt-dlp has written an initial
-            # WebM buffer. Video keeps the completed-file path for MP4 safety.
-            if not video:
-                try:
-                    from anony.core.youtube_stream import youtube_stream
-                    file.file_path = await yt.start_progressive_audio(file.id)
-                except Exception:
-                    logger.exception("Progressive YouTube startup failed; using full download.")
+            # Start playback from the growing WebM file for both audio and
+            # video. If YouTube has no suitable single-file WebM format,
+            # the established complete-download path remains the fallback.
+            try:
+                file.file_path = await yt.start_progressive_media(file.id, video=video)
+            except Exception:
+                logger.exception("Progressive YouTube startup failed; using full download.")
             if not file.file_path:
                 file.file_path = await yt.download(file.id, video=video)
 
