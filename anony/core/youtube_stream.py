@@ -50,8 +50,16 @@ class YouTubeStreamManager:
             self.runner = runner
             self.base_url = f"http://127.0.0.1:{sockets[0].getsockname()[1]}"
 
-    async def start(self, downloader, video_id, output_path, content_type="application/octet-stream"):
+    async def start(
+        self,
+        downloader,
+        video_id,
+        output_path,
+        content_type="application/octet-stream",
+        start_buffer=None,
+    ):
         """Start downloader and return URL once a safe initial buffer exists."""
+        required_buffer = max(1, int(start_buffer or START_BUFFER))
         await self._ensure_server()
         token = secrets.token_urlsafe(24)
         cancel = threading.Event()
@@ -89,7 +97,7 @@ class YouTubeStreamManager:
                 await self.close(f"{self.base_url}/yt/{token}")
                 return None
             path = entry["path"]
-            if path and path.exists() and path.stat().st_size >= START_BUFFER:
+            if path and path.exists() and path.stat().st_size >= required_buffer:
                 return f"{self.base_url}/yt/{token}"
             if entry["done"]:
                 if path and path.exists() and path.stat().st_size > 0:
