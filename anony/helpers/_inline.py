@@ -3,11 +3,13 @@
 # This file is part of AnonXMusic
 
 
+import random
+
 from pyrogram import types
 
 from anony import app, config, lang
 from anony.core.lang import lang_codes
-from anony.helpers._custom_emoji import TOPICS_EMOJI_BY_GLYPH
+from anony.helpers._custom_emoji import ALL_EMOJI
 
 
 class Inline:
@@ -16,24 +18,29 @@ class Inline:
         self.ikb = self._button
 
     def _button(self, text=None, **kwargs):
-        # Select a pack icon matching the button label/action; preserve positional text calls.
-        text = str(text if text is not None else kwargs.get('text', ''))
-        emoji_id = None
-        for glyph, custom_id in sorted(TOPICS_EMOJI_BY_GLYPH.items(), key=lambda item: len(item[0]), reverse=True):
-            if glyph in text:
-                emoji_id = custom_id
-                break
-        action = str(kwargs.get('callback_data', '')).lower()
-        if emoji_id is None:
-            semantic = [(('play', 'resume', 'start'), '🎵'), (('pause',), '🎙'), (('stop', 'close', 'cancel', 'delete'), '❌'), (('skip', 'next', 'forward'), '⚡️'), (('film', 'movie', 'catalog', 'fc:'), '🎬'), (('series', 'season', 'episode', 'tv'), '📺'), (('help', 'info'), '❓'), (('queue', 'list'), '📚'), (('settings', 'config'), '💡'), (('lang', 'language'), '🗣'), (('support', 'channel'), '📣'), (('clone',), '🤖'), (('back', 'menu'), '🔝')]
-            for needles, glyph in semantic:
-                if any(word in action for word in needles) or any(word in text.lower() for word in needles):
-                    emoji_id = TOPICS_EMOJI_BY_GLYPH.get(glyph)
+        # Keep button labels clean: remove any leading pack emojis, then add
+        # exactly one randomly selected custom emoji as the button icon.
+        label = str(text if text is not None else kwargs.get("text", ""))
+        emoji_glyphs = sorted({glyph for glyph, _ in ALL_EMOJI}, key=len, reverse=True)
+
+        cleaned = label.lstrip()
+        changed = True
+        while changed:
+            changed = False
+            for glyph in emoji_glyphs:
+                if cleaned.startswith(glyph):
+                    cleaned = cleaned[len(glyph):].lstrip()
+                    changed = True
                     break
-        if text and 'text' not in kwargs:
-            kwargs['text'] = text
-        if emoji_id:
-            kwargs.setdefault('icon_custom_emoji_id', str(emoji_id))
+
+        # Also collapse repeated spaces left behind by removed emoji prefixes.
+        while "  " in cleaned:
+            cleaned = cleaned.replace("  ", " ")
+        if text is not None or "text" in kwargs:
+            kwargs["text"] = cleaned or label.strip() or " "
+
+        _, emoji_id = random.choice(ALL_EMOJI)
+        kwargs["icon_custom_emoji_id"] = str(emoji_id)
         return types.InlineKeyboardButton(**kwargs)
 
     def cancel_dl(self, text) -> types.InlineKeyboardMarkup:
