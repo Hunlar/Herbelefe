@@ -88,7 +88,16 @@ async def play_hndlr(
         )
 
     if await db.is_logger():
-        await utils.play_log(m, sent.link, file.title, file.duration)
+        # Avoid Pyrogram's Message.link rich-link object on newer builds.
+        # Build a plain Telegram permalink from the message/chat identifiers.
+        chat = sent.chat
+        if chat.username:
+            play_link = f"https://t.me/{chat.username}/{sent.id}"
+        elif str(chat.id).startswith("-100"):
+            play_link = f"https://t.me/c/{str(chat.id)[4:]}/{sent.id}"
+        else:
+            play_link = ""
+        await utils.play_log(m, play_link, file.title, file.duration)
 
     file.user = mention
     if force:
