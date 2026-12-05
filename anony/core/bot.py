@@ -34,7 +34,7 @@ class Bot(pyrogram.Client):
 
     async def send_photo(self, chat_id, photo, *args, **kwargs):
         if kwargs.get("caption") is not None:
-            kwargs["caption"] = apply_custom_emojis(kwargs["caption"])
+            kwargs["caption"] = self._emoji_text(kwargs["caption"])
         return await super().send_photo(chat_id, photo, *args, **kwargs)
 
     async def send_video(self, chat_id, video, *args, **kwargs):
@@ -58,7 +58,7 @@ class Bot(pyrogram.Client):
         return await super().send_animation(chat_id, animation, *args, **kwargs)
 
     async def edit_message_text(self, chat_id, message_id, text, *args, **kwargs):
-        return await super().edit_message_text(chat_id, message_id, apply_custom_emojis(text), *args, **kwargs)
+        return await super().edit_message_text(chat_id, message_id, self._emoji_text(text), *args, **kwargs)
 
     async def edit_message_caption(self, chat_id, message_id, *args, **kwargs):
         if kwargs.get("caption") is not None:
