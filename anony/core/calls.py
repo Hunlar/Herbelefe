@@ -97,7 +97,10 @@ class TgCall(PyTgCalls):
                     await message.edit_text(f"Film yayını yenilenemedi: {str(exc)[:180]}")
                     return False
             try:
-                await film_stream.prebuffer(play_path, seconds=30)
+                # Initial playback needs a startup buffer; a seek opens directly
+                # at its requested byte range and must not redownload the prefix.
+                if not seek_time:
+                    await film_stream.prebuffer(play_path, seconds=30)
             except Exception as exc:
                 logger.exception("Film prebuffer failed before playback.")
                 if replacement_film_path:
