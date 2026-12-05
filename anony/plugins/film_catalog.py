@@ -7,7 +7,7 @@ from pyrogram.handlers import MessageHandler, CallbackQueryHandler
 
 from anony import anon, app, config, db, film_archive, film_stream, logger, queue, userbot, clones
 from anony.core.film_catalog import film_catalog, display_title
-from anony.helpers import Media, Track
+from anony.helpers import Media, Track, buttons
 
 PAGE_SIZE = 8
 TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
@@ -18,13 +18,13 @@ SERIES_GENRES = {10759:"Aksiyon ve Macera",16:"Animasyon",35:"Komedi",80:"Suç",
 
 def _menu_keyboard():
     return types.InlineKeyboardMarkup([
-        [types.InlineKeyboardButton("🎬 Filmler", callback_data="fc:list:movie:0"),
-         types.InlineKeyboardButton("📺 Diziler", callback_data="fc:list:series:0")],
-        [types.InlineKeyboardButton("🎭 Film Türleri", callback_data="fc:genres:movie"),
-         types.InlineKeyboardButton("📚 Dizi Türleri", callback_data="fc:genres:series")],
-        [types.InlineKeyboardButton("🎞️ Film Serileri", callback_data="fc:list:franchise:0"),
-         types.InlineKeyboardButton("🆕 Son Eklenenler", callback_data="fc:list:latest:0")],
-        [types.InlineKeyboardButton("ℹ️ Nasıl kullanılır?", callback_data="fc:info")],
+        [buttons.ikb("🎬 Filmler", callback_data="fc:list:movie:0"),
+         buttons.ikb("📺 Diziler", callback_data="fc:list:series:0")],
+        [buttons.ikb("🎭 Film Türleri", callback_data="fc:genres:movie"),
+         buttons.ikb("📚 Dizi Türleri", callback_data="fc:genres:series")],
+        [buttons.ikb("🎞️ Film Serileri", callback_data="fc:list:franchise:0"),
+         buttons.ikb("🆕 Son Eklenenler", callback_data="fc:list:latest:0")],
+        [buttons.ikb("ℹ️ Nasıl kullanılır?", callback_data="fc:info")],
     ])
 
 
@@ -42,29 +42,29 @@ def _list_keyboard(category, page, groups, has_more):
             count = len(item["records"])
             label = f"🎬 {title[:38]}" + (f" · {count} sürüm" if count > 1 else "")
             action = f"fc:group:movie:{item['key']}"
-        rows.append([types.InlineKeyboardButton(label[:60], callback_data=action)])
+        rows.append([buttons.ikb(label[:60], callback_data=action)])
     nav = []
     if page > 0:
-        nav.append(types.InlineKeyboardButton("⬅️ Önceki", callback_data=f"fc:list:{category}:{page-1}"))
+        nav.append(buttons.ikb("⬅️ Önceki", callback_data=f"fc:list:{category}:{page-1}"))
     if has_more:
-        nav.append(types.InlineKeyboardButton("Sonraki ➡️", callback_data=f"fc:list:{category}:{page+1}"))
+        nav.append(buttons.ikb("Sonraki ➡️", callback_data=f"fc:list:{category}:{page+1}"))
     if nav:
         rows.append(nav)
-    rows.append([types.InlineKeyboardButton("🏠 Ana Menü", callback_data="fc:menu")])
+    rows.append([buttons.ikb("🏠 Ana Menü", callback_data="fc:menu")])
     return types.InlineKeyboardMarkup(rows)
 
 
 async def _show_genres(message, media_type):
     genres = MOVIE_GENRES if media_type == "movie" else SERIES_GENRES
     buttons = [
-        types.InlineKeyboardButton(
+        buttons.ikb(
             "🎭 " + title,
             callback_data="fc:list:" + media_type + "_genre_" + str(genre_id) + ":0"
         )
         for genre_id, title in genres.items()
     ]
     rows = [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
-    rows.append([types.InlineKeyboardButton("🏠 Ana Menü", callback_data="fc:menu")])
+    rows.append([buttons.ikb("🏠 Ana Menü", callback_data="fc:menu")])
     heading = "🎭 FİLM TÜRLERİ" if media_type == "movie" else "📚 DİZİ TÜRLERİ"
     text = "<b>" + heading + "</b>\n\nGörüntülemek istediğin türü seç:"
     markup = types.InlineKeyboardMarkup(rows)
@@ -145,7 +145,7 @@ async def _show_group(message, category, key, edit=True):
         rows = []
         for season in seasons:
             count = sum(1 for record in group["records"] if int(record.get("season") or 0) == season)
-            rows.append([types.InlineKeyboardButton(
+            rows.append([buttons.ikb(
                 f"📺 {season}. Sezon · {count} Bölüm",
                 callback_data=f"fc:season:{key}:{season}:0"
             )])
@@ -159,7 +159,7 @@ async def _show_group(message, category, key, edit=True):
             label = film["title"] + (f" ({year})" if year else "")
             if count > 1:
                 label += f" · {count} sürüm"
-            rows.append([types.InlineKeyboardButton(
+            rows.append([buttons.ikb(
                 f"🎬 {label[:45]}",
                 callback_data=f"fc:versions:{film['key']}"
             )])
@@ -167,7 +167,7 @@ async def _show_group(message, category, key, edit=True):
             f"🎬 <b>{html.escape(group['title'])}</b>\n\nYayın sürümünü seç:"
         )
         if category == "movie" and len(group["records"]) == 1:
-            rows[0][0] = types.InlineKeyboardButton(
+            rows[0][0] = buttons.ikb(
                 "▶️ İzle", callback_data=f"fc:play:{group['records'][0]['message_id']}"
             )
     first_record = (group.get("records") or [{}])[0]
@@ -181,7 +181,7 @@ async def _show_group(message, category, key, edit=True):
             )
         except Exception:
             logger.exception("Catalogue poster could not be sent.")
-    rows.append([types.InlineKeyboardButton("⬅️ Kataloğa dön", callback_data="fc:menu")])
+    rows.append([buttons.ikb("⬅️ Kataloğa dön", callback_data="fc:menu")])
     markup = types.InlineKeyboardMarkup(rows)
     if edit:
         return await message.edit_text(title, reply_markup=markup)
@@ -199,11 +199,11 @@ async def _show_versions(message, key):
         size = int(record.get("file_size") or 0)
         size_label = f"{size / (1024*1024):.0f} MB" if size else ""
         label = " · ".join(part for part in (quality, size_label) if part)
-        rows.append([types.InlineKeyboardButton(
+        rows.append([buttons.ikb(
             f"▶️ {label or 'Yayın sürümü'}",
             callback_data=f"fc:play:{record['message_id']}"
         )])
-    rows.append([types.InlineKeyboardButton("⬅️ Geri", callback_data="fc:menu")])
+    rows.append([buttons.ikb("⬅️ Geri", callback_data="fc:menu")])
     text = "🎬 <b>Yayın seçenekleri</b>\n\nİzlemek istediğin sürümü seç:"
     markup = types.InlineKeyboardMarkup(rows)
     try:
@@ -219,18 +219,18 @@ async def _show_season(message, key, season, page=0):
     rows = []
     for record in records:
         episode = int(record.get("episode") or 0)
-        rows.append([types.InlineKeyboardButton(
+        rows.append([buttons.ikb(
             f"▶️ {episode}. Bölüm",
             callback_data=f"fc:play:{record['message_id']}"
         )])
     nav = []
     if page:
-        nav.append(types.InlineKeyboardButton("⬅️ Önceki", callback_data=f"fc:season:{key}:{season}:{page-1}"))
+        nav.append(buttons.ikb("⬅️ Önceki", callback_data=f"fc:season:{key}:{season}:{page-1}"))
     if has_more:
-        nav.append(types.InlineKeyboardButton("Sonraki ➡️", callback_data=f"fc:season:{key}:{season}:{page+1}"))
+        nav.append(buttons.ikb("Sonraki ➡️", callback_data=f"fc:season:{key}:{season}:{page+1}"))
     if nav:
         rows.append(nav)
-    rows.append([types.InlineKeyboardButton("⬅️ Sezonlara dön", callback_data=f"fc:group:series:{key}")])
+    rows.append([buttons.ikb("⬅️ Sezonlara dön", callback_data=f"fc:group:series:{key}")])
     text = (
         f"📺 <b>{html.escape(group['title'])}</b> · {season}. Sezon\n"
         f"<i>{total} bölüm · Sayfa {page+1}</i>\n\nBölüm seç:"
