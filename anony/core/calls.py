@@ -67,7 +67,7 @@ class TgCall(PyTgCalls):
         message: Message,
         media: Media | Track,
         seek_time: int = 0,
-    ) -> None:
+    ) -> bool:
         client = await db.get_assistant(chat_id)
         _lang = await lang.get_lang(chat_id)
         _thumb = "https://yourimageshare.com/ib/ZLfLYuqYEx.jpg"
@@ -81,12 +81,30 @@ class TgCall(PyTgCalls):
 
         from anony import film_stream
         # Only archive-film URLs need Telegram byte prebuffering.
-        # YouTube's /yt/ endpoint is already progressive and must start immediately.
+        # For a seek, create a fresh URL so FFmpeg/PyTgCalls cannot reuse the
+        # still-open input from the previous film position.
+        previous_film_path = None
+        replacement_film_path = None
+        play_path = media.file_path
         if "/film/" in str(media.file_path):
+            if seek_time > 0:
+                previous_film_path = media.file_path
+                try:
+                    replacement_film_path = await film_stream.renew_stream(previous_film_path)
+                    play_path = replacement_film_path
+                except Exception as exc:
+                    logger.exception("Could not renew Sancak Box stream for seek.")
+                    await message.edit_text(f"Film yayını yenilenemedi: {str(exc)[:180]}")
+                    return False
             try:
-                await film_stream.prebuffer(media.file_path, seconds=30)
+                # Initial playback needs a startup buffer; a seek opens directly
+                # at its requested byte range and must not redownload the prefix.
+                if not seek_time:
+                    await film_stream.prebuffer(play_path, seconds=30)
             except Exception as exc:
                 logger.exception("Film prebuffer failed before playback.")
+                if replacement_film_path:
+                    await film_stream.close_stream(replacement_film_path)
                 await message.edit_text(f"Film ön yüklemesi tamamlanamadı: {str(exc)[:180]}")
                 if seek_time:
                     return False
@@ -94,7 +112,7 @@ class TgCall(PyTgCalls):
                 return False
 
         stream = types.MediaStream(
-            media_path=media.file_path,
+            media_path=play_path,
             audio_parameters=types.AudioQuality.HIGH,
             video_parameters=types.VideoQuality.FHD_1080p,
             audio_flags=types.MediaStream.Flags.REQUIRED,
@@ -111,6 +129,10 @@ class TgCall(PyTgCalls):
                 stream=stream,
                 config=types.GroupCallConfig(auto_start=False),
             )
+            if replacement_film_path:
+                # Commit the replacement only after PyTgCalls accepted it.
+                media.file_path = replacement_film_path
+                await film_stream.close_stream(previous_film_path)
             if not seek_time:
                 media.time = 1
                 if media.video and str(media.url) == "Sancak Box":
@@ -171,12 +193,16 @@ class TgCall(PyTgCalls):
                     media.message_id = sent.id
             return True
         except FileNotFoundError:
+            if replacement_film_path:
+                await film_stream.close_stream(replacement_film_path)
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
             if seek_time:
                 return False
             await self.play_next(chat_id)
             return False
         except exceptions.NoActiveGroupCall:
+            if replacement_film_path:
+                await film_stream.close_stream(replacement_film_path)
             await message.edit_text(_lang["error_no_call"])
             if seek_time:
                 logger.warning("Seek failed: no active group call for %s; leaving call state untouched.", chat_id)
@@ -184,6 +210,8 @@ class TgCall(PyTgCalls):
             await self.stop(chat_id)
             return False
         except exceptions.NoAudioSourceFound:
+            if replacement_film_path:
+                await film_stream.close_stream(replacement_film_path)
             # Some FFmpeg builds cannot probe a chunked WebM stream. Retry this
             # track through the established full-download path instead of
             # dropping it from the queue.
@@ -201,6 +229,8 @@ class TgCall(PyTgCalls):
             return False
         except (ConnectionError, ConnectionNotFound, TelegramServerError,
                 TransportParseException, TimeoutError):
+            if replacement_film_path:
+                await film_stream.close_stream(replacement_film_path)
             if seek_time:
                 logger.exception("Seek transport failure in chat %s; not stopping the active call.", chat_id)
                 await message.edit_text("Konum değiştirilemedi. Bot sesli sohbetten ayrılma işlemi yapmadı; mevcut yayını kontrol edin.")
@@ -209,6 +239,8 @@ class TgCall(PyTgCalls):
             await message.edit_text(_lang["error_tg_server"])
             return False
         except RTMPStreamingUnsupported:
+            if replacement_film_path:
+                await film_stream.close_stream(replacement_film_path)
             if seek_time:
                 logger.exception("Seek RTMP failure in chat %s; not stopping the active call.", chat_id)
                 await message.edit_text("Bu yayın biçiminde konum değiştirilemedi. Bot sesli sohbetten ayrılma işlemi yapmadı.")
