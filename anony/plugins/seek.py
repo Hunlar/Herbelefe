@@ -59,7 +59,9 @@ async def _seek(_, m: types.Message):
         target = max(1, media.duration_sec - 5)
 
     sent = await m.reply_text(m.lang["play_seeking"])
-    await anon.play_media(m.chat.id, sent, media, target)
+    success = await anon.play_media(m.chat.id, sent, media, target)
+    if success is False:
+        return
     media.time = target
     await sent.edit_text(
         f"Yayın {target // 60:02d}:{target % 60:02d} konumuna alındı."
