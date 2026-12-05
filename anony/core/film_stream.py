@@ -69,6 +69,38 @@ class FilmStreamManager:
             }
         return f"{self._base_url}/film/{token}"
 
+    async def renew_stream(self, url):
+        """Create a fresh URL for the same archive file, used when seeking.
+
+        PyTgCalls can keep the existing input alive when the path is unchanged.
+        A new token forces FFmpeg to open a fresh HTTP input while preserving
+        the original stream until the replacement has started successfully.
+        """
+        if not url or not str(url).startswith("http://127.0.0.1:"):
+            raise RuntimeError("Yenilenecek film akışı geçersiz.")
+        token = urlsplit(str(url)).path.rsplit("/", 1)[-1]
+        entry = self._entries.get(token)
+        if not entry:
+            raise RuntimeError("Mevcut film akış kaydı bulunamadı.")
+        if not self._base_url:
+            raise RuntimeError("Film akış sunucusu hazır değil.")
+
+        new_token = secrets.token_urlsafe(24)
+        async with self._lock:
+            self._entries[new_token] = {
+                "client": entry["client"],
+                "channel_id": entry["channel_id"],
+                "message_id": entry["message_id"],
+                "size": entry["size"],
+                "duration": entry["duration"],
+                "mime_type": entry["mime_type"],
+                "buffer": bytearray(),
+                "buffer_ready": False,
+                "prefetch_lock": asyncio.Lock(),
+                "semaphore": asyncio.Semaphore(2),
+            }
+        return f"{self._base_url}/film/{new_token}"
+
     async def prebuffer(self, url, seconds=PREBUFFER_SECONDS):
         """Fetch a bounded prefix before playback so the first seconds are ready."""
         if not url or not str(url).startswith("http://127.0.0.1:"):
