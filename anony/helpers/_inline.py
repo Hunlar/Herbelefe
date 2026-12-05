@@ -23,6 +23,13 @@ class Inline:
             if glyph in text:
                 emoji_id = custom_id
                 break
+        action = str(kwargs.get('callback_data', '')).lower()
+        if emoji_id is None:
+            semantic = [(('play', 'resume', 'start'), '🎵'), (('pause',), '🎙'), (('stop', 'close', 'cancel', 'delete'), '❌'), (('skip', 'next', 'forward'), '⚡️'), (('film', 'movie', 'catalog', 'fc:'), '🎬'), (('series', 'season', 'episode', 'tv'), '📺'), (('help', 'info'), '❓'), (('queue', 'list'), '📚'), (('settings', 'config'), '💡'), (('lang', 'language'), '🗣'), (('support', 'channel'), '📣'), (('clone',), '🤖'), (('back', 'menu'), '🔝')]
+            for needles, glyph in semantic:
+                if any(word in action for word in needles) or any(word in text.lower() for word in needles):
+                    emoji_id = TOPICS_EMOJI_BY_GLYPH.get(glyph)
+                    break
         if text and 'text' not in kwargs:
             kwargs['text'] = text
         if emoji_id:
