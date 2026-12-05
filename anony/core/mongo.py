@@ -73,6 +73,19 @@ class MongoDB:
     async def remove_call(self, chat_id: int) -> None:
         self.active_calls.pop(chat_id, None)
 
+    async def save_playback_state(self, chat_id: int, state: dict) -> None:
+        await self.db.playback_states.update_one(
+            {"_id": chat_id},
+            {"$set": state},
+            upsert=True,
+        )
+
+    async def get_playback_states(self) -> list[dict]:
+        return [doc async for doc in self.db.playback_states.find({})]
+
+    async def clear_playback_state(self, chat_id: int) -> None:
+        await self.db.playback_states.delete_one({"_id": chat_id})
+
     async def playing(self, chat_id: int, paused: bool = None) -> bool | None:
         if paused is not None:
             self.active_calls[chat_id] = int(not paused)
