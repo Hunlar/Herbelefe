@@ -15,15 +15,18 @@ class Inline:
         self.ikm = types.InlineKeyboardMarkup
         self.ikb = self._button
 
-    def _button(self, **kwargs):
-        # Every inline button gets a custom icon from the supplied Topics pack.
-        text = str(kwargs.get('text', ''))
+    def _button(self, text=None, **kwargs):
+        # Select a pack icon matching the button label/action; preserve positional text calls.
+        text = str(text if text is not None else kwargs.get('text', ''))
         emoji_id = None
         for glyph, custom_id in sorted(TOPICS_EMOJI_BY_GLYPH.items(), key=lambda item: len(item[0]), reverse=True):
             if glyph in text:
                 emoji_id = custom_id
                 break
-        kwargs.setdefault('icon_custom_emoji_id', str(emoji_id or TOPICS_EMOJI_BY_GLYPH['🎵']))
+        if text and 'text' not in kwargs:
+            kwargs['text'] = text
+        if emoji_id:
+            kwargs.setdefault('icon_custom_emoji_id', str(emoji_id))
         return types.InlineKeyboardButton(**kwargs)
 
     def cancel_dl(self, text) -> types.InlineKeyboardMarkup:
