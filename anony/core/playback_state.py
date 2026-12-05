@@ -6,7 +6,7 @@ from dataclasses import asdict, fields
 def serialize_item(item):
     """Serialize a Media/Track without persisting an ephemeral local path."""
     payload = asdict(item)
-    payload["kind"] = "track" if item.__class__.__name__ == "Track" else "media"
+    payload["kind"] = "track" if item.__class__.__name__.lower().endswith("track") else "media"
     payload["file_path"] = None
     return payload
 
