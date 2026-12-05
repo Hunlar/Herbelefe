@@ -239,6 +239,9 @@ class YouTube:
             video_id,
             output_path,
             content_type="video/webm" if video else "audio/webm",
+            # Music can begin with a smaller safe prefix; keep the larger
+            # buffer for video streams.
+            start_buffer=512 * 1024 if not video else None,
         )
 
     async def start_progressive_audio(self, video_id: str) -> str | None:

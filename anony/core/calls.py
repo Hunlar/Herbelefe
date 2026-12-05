@@ -43,57 +43,6 @@ class TgCall(PyTgCalls):
         except (ConnectionNotFound, exceptions.NotInCallError):
             await self.stop(chat_id)
 
-    async def seek_media(
-        self,
-        chat_id: int,
-        media: Media | Track,
-        seek_time: int,
-    ) -> bool:
-        """Replace the current stream at a new position without ending the call."""
-        if not media.file_path:
-            return False
-
-        client = await db.get_assistant(chat_id)
-        stream = types.MediaStream(
-            media_path=media.file_path,
-            audio_parameters=types.AudioQuality.HIGH,
-            video_parameters=types.VideoQuality.FHD_1080p,
-            audio_flags=types.MediaStream.Flags.REQUIRED,
-            video_flags=(
-                types.MediaStream.Flags.AUTO_DETECT
-                if media.video
-                else types.MediaStream.Flags.IGNORE
-            ),
-            ffmpeg_parameters=f"-ss {int(seek_time)}",
-        )
-
-        try:
-            # PyTgCalls replaces the active stream in-place. Do not call stop(),
-            # leave_call(), or play_next() on a seek failure: the current call
-            # and queue must remain intact.
-            await client.play(
-                chat_id=chat_id,
-                stream=stream,
-                config=types.GroupCallConfig(auto_start=False),
-            )
-        except exceptions.NoActiveGroupCall:
-            logger.warning("Seek rejected: no active group call for %s.", chat_id)
-            return False
-        except exceptions.NoAudioSourceFound:
-            logger.exception("Seek failed: no audio source for chat %s.", chat_id)
-            return False
-        except (ConnectionError, ConnectionNotFound, TelegramServerError,
-                TransportParseException, TimeoutError, RTMPStreamingUnsupported):
-            logger.exception("Seek failed while replacing stream in chat %s.", chat_id)
-            return False
-        except Exception:
-            logger.exception("Unexpected seek failure in chat %s.", chat_id)
-            return False
-
-        media.time = int(seek_time)
-        return True
-
-
     async def stop(self, chat_id: int) -> None:
         client = await db.get_assistant(chat_id)
         from anony import film_stream

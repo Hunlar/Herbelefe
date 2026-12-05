@@ -33,6 +33,34 @@ class ProgressiveYouTubeStreamTests(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
         self.temp.cleanup()
 
+    async def test_start_returns_when_custom_audio_buffer_is_ready(self):
+        import threading
+
+        release = threading.Event()
+
+        def downloader(cancel_event):
+            self.path.write_bytes(b"x" * (512 * 1024))
+            release.wait(2)
+            return str(self.path)
+
+        try:
+            url = await asyncio.wait_for(
+                self.manager.start(
+                    downloader,
+                    "audio-test",
+                    self.path,
+                    content_type="audio/webm",
+                    start_buffer=512 * 1024,
+                ),
+                2,
+            )
+            self.assertTrue(url)
+            self.assertIn("/yt/", url)
+        finally:
+            release.set()
+            if self.manager.base_url:
+                await self.manager.close(url if "url" in locals() else None)
+
     async def test_http_stream_delivers_bytes_while_file_is_still_growing(self):
         first = b"first-buffer"
         second = b"remaining-audio"
