@@ -6,7 +6,6 @@
 import pyrogram
 
 from anony import config, logger
-from anony.helpers._custom_emoji import apply_custom_emojis
 
 
 class Bot(pyrogram.Client):
@@ -25,8 +24,13 @@ class Bot(pyrogram.Client):
         self.bl_users = pyrogram.filters.user()
         self.sudoers = pyrogram.filters.user(self.owner)
 
+    @staticmethod
+    def _emoji_text(text):
+        from anony.helpers._custom_emoji import apply_custom_emojis
+        return apply_custom_emojis(text)
+
     async def send_message(self, chat_id, text, *args, **kwargs):
-        return await super().send_message(chat_id, apply_custom_emojis(text), *args, **kwargs)
+        return await super().send_message(chat_id, self._emoji_text(text), *args, **kwargs)
 
     async def send_photo(self, chat_id, photo, *args, **kwargs):
         if kwargs.get("caption") is not None:
