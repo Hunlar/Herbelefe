@@ -134,7 +134,7 @@ def apply_custom_emojis(text: str) -> str:
     def hold(match):
         protected.append(match.group(0))
         return f"\x00CUSTOM{len(protected)-1}\x00"
-    text = re.sub(r"<tg-emoji\\b[^>]*>.*?</tg-emoji>", hold, text, flags=re.S)
+    text = re.sub(r"<tg-emoji\b[^>]*>.*?</tg-emoji>", hold, text, flags=re.S)
     glyphs = sorted(TOPICS_EMOJI_BY_GLYPH, key=len, reverse=True)
     pattern = re.compile("|".join(re.escape(glyph) for glyph in glyphs))
     text = pattern.sub(lambda m: custom_emoji_tag(m.group(0), TOPICS_EMOJI_BY_GLYPH[m.group(0)]), text)
