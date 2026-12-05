@@ -18,6 +18,8 @@ class Media:
     time: int = 0
     user: str = None
     video: bool = False
+    source_chat_id: int = None
+    source_message_id: int = None
 
 
 @dataclass

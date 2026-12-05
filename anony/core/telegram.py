@@ -98,6 +98,7 @@ class Telegram:
                     id=file_id, duration=time.strftime("%M:%S", time.gmtime(duration)),
                     duration_sec=duration, file_path=str(file_path), message_id=sent.id,
                     url=msg.link, title=file_title[:25], video=video,
+                    source_chat_id=msg.chat.id, source_message_id=msg.id,
                 )
 
             if file_id in self.active:
@@ -125,6 +126,7 @@ class Telegram:
                 id=file_id, duration=time.strftime("%M:%S", time.gmtime(duration)),
                 duration_sec=duration, file_path=str(actual_path), message_id=sent.id,
                 url=msg.link, title=file_title[:25], video=video,
+                source_chat_id=msg.chat.id, source_message_id=msg.id,
             )
         except asyncio.CancelledError:
             return None
