@@ -5,7 +5,7 @@ import time
 from pyrogram import filters, types, enums, errors
 
 from anony import anon, app, config, db, film_archive, film_stream, queue, userbot
-from anony.helpers import Media
+from anony.helpers import Media, buttons
 
 TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
 
@@ -41,7 +41,7 @@ async def _search(message, media_type):
     for item in results:
         title = _title(item, media_type)
         year = _year(item, media_type)
-        rows.append([types.InlineKeyboardButton(
+        rows.append([buttons.ikb(
             f"{title[:38]} · {year or 'Yıl yok'}",
             callback_data=f"catalog:{media_type}:{item['id']}"
         )])
@@ -70,7 +70,7 @@ async def _search_all(message):
         title = _title(item, media_type)
         year = _year(item, media_type)
         icon = "🎬" if media_type == "movie" else "📺"
-        rows.append([types.InlineKeyboardButton(
+        rows.append([buttons.ikb(
             f"{icon} {title[:34]} · {year or 'Yıl yok'}",
             callback_data=f"catalog:{media_type}:{item['id']}"
         )])
@@ -104,7 +104,7 @@ async def _show_archive_choices(message, media_type, data):
         label = f"▶ {archive_title[:38]}"
         if record.get("year"):
             label += f" ({record['year']})"
-        rows.append([types.InlineKeyboardButton(
+        rows.append([buttons.ikb(
             label[:60],
             callback_data=f"filmplay:{media_type}:{data['id']}:{record['message_id']}"
         )])
