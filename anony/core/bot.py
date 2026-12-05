@@ -6,6 +6,7 @@
 import pyrogram
 
 from anony import config, logger
+from anony.helpers._custom_emoji import apply_custom_emojis
 
 
 class Bot(pyrogram.Client):
@@ -23,6 +24,42 @@ class Bot(pyrogram.Client):
         self.logger = config.LOGGER_ID
         self.bl_users = pyrogram.filters.user()
         self.sudoers = pyrogram.filters.user(self.owner)
+
+    async def send_message(self, chat_id, text, *args, **kwargs):
+        return await super().send_message(chat_id, apply_custom_emojis(text), *args, **kwargs)
+
+    async def send_photo(self, chat_id, photo, *args, **kwargs):
+        if kwargs.get("caption") is not None:
+            kwargs["caption"] = apply_custom_emojis(kwargs["caption"])
+        return await super().send_photo(chat_id, photo, *args, **kwargs)
+
+    async def send_video(self, chat_id, video, *args, **kwargs):
+        if kwargs.get("caption") is not None:
+            kwargs["caption"] = apply_custom_emojis(kwargs["caption"])
+        return await super().send_video(chat_id, video, *args, **kwargs)
+
+    async def send_audio(self, chat_id, audio, *args, **kwargs):
+        if kwargs.get("caption") is not None:
+            kwargs["caption"] = apply_custom_emojis(kwargs["caption"])
+        return await super().send_audio(chat_id, audio, *args, **kwargs)
+
+    async def send_document(self, chat_id, document, *args, **kwargs):
+        if kwargs.get("caption") is not None:
+            kwargs["caption"] = apply_custom_emojis(kwargs["caption"])
+        return await super().send_document(chat_id, document, *args, **kwargs)
+
+    async def send_animation(self, chat_id, animation, *args, **kwargs):
+        if kwargs.get("caption") is not None:
+            kwargs["caption"] = apply_custom_emojis(kwargs["caption"])
+        return await super().send_animation(chat_id, animation, *args, **kwargs)
+
+    async def edit_message_text(self, chat_id, message_id, text, *args, **kwargs):
+        return await super().edit_message_text(chat_id, message_id, apply_custom_emojis(text), *args, **kwargs)
+
+    async def edit_message_caption(self, chat_id, message_id, *args, **kwargs):
+        if kwargs.get("caption") is not None:
+            kwargs["caption"] = apply_custom_emojis(kwargs["caption"])
+        return await super().edit_message_caption(chat_id, message_id, *args, **kwargs)
 
     async def boot(self):
         """
