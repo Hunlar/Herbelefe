@@ -133,16 +133,26 @@ class TgCall(PyTgCalls):
 
     @staticmethod
     def _update_chat_id(update):
-        chat_id = getattr(update, "chat_id", None)
-        if chat_id is not None:
-            return int(chat_id)
+        # MTProto UpdateGroupCall.chat_id is the raw channel ID, while the
+        # rest of this application uses Pyrogram's marked -100... chat ID.
         peer = getattr(update, "peer", None)
-        if peer is None:
+        if peer is not None:
+            try:
+                return int(get_peer_id(peer))
+            except Exception:
+                pass
+
+        chat_id = getattr(update, "chat_id", None)
+        if chat_id is None:
             return None
         try:
-            return int(get_peer_id(peer))
-        except Exception:
+            chat_id = int(chat_id)
+        except (TypeError, ValueError):
             return None
+
+        if chat_id > 0:
+            return int(f"-100{chat_id}")
+        return chat_id
 
     async def _on_raw_update(self, _, update, users=None, chats=None):
         # PyTgCalls consumes UpdateGroupCall to refresh its call cache. A new
