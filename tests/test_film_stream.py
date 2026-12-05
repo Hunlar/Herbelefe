@@ -110,6 +110,25 @@ class FilmStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await response.read(), self.payload[:100])
         self.assertEqual(self.telegram.calls, [(0, 2)])
 
+    async def test_renew_stream_creates_fresh_token_and_empty_buffer(self):
+        self.manager._base_url = "http://127.0.0.1:12345"
+        self.manager._entries["test-token"]["buffer"] = bytearray(b"old-prefix")
+        self.manager._entries["test-token"]["buffer_ready"] = True
+
+        renewed = await self.manager.renew_stream(
+            "http://127.0.0.1:12345/film/test-token"
+        )
+        new_token = renewed.rsplit("/", 1)[-1]
+        self.assertNotEqual(new_token, "test-token")
+        self.assertIn(new_token, self.manager._entries)
+        new_entry = self.manager._entries[new_token]
+        self.assertIs(new_entry["client"], self.telegram)
+        self.assertEqual(new_entry["channel_id"], -100123)
+        self.assertEqual(new_entry["message_id"], 42)
+        self.assertEqual(new_entry["buffer"], bytearray())
+        self.assertFalse(new_entry["buffer_ready"])
+        self.assertIn("test-token", self.manager._entries)
+
     async def test_invalid_range_returns_416(self):
         response = await self.client.get(
             "/film/test-token", headers={"Range": "bytes=999999999-"}
