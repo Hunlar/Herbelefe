@@ -7,12 +7,24 @@ from pyrogram import types
 
 from anony import app, config, lang
 from anony.core.lang import lang_codes
+from anony.helpers._custom_emoji import TOPICS_EMOJI_BY_GLYPH
 
 
 class Inline:
     def __init__(self):
         self.ikm = types.InlineKeyboardMarkup
-        self.ikb = types.InlineKeyboardButton
+        self.ikb = self._button
+
+    def _button(self, **kwargs):
+        # Every inline button gets a custom icon from the supplied Topics pack.
+        text = str(kwargs.get('text', ''))
+        emoji_id = None
+        for glyph, custom_id in sorted(TOPICS_EMOJI_BY_GLYPH.items(), key=lambda item: len(item[0]), reverse=True):
+            if glyph in text:
+                emoji_id = custom_id
+                break
+        kwargs.setdefault('icon_custom_emoji_id', str(emoji_id or TOPICS_EMOJI_BY_GLYPH['🎵']))
+        return types.InlineKeyboardButton(**kwargs)
 
     def cancel_dl(self, text) -> types.InlineKeyboardMarkup:
         return self.ikm([[self.ikb(text=text, callback_data=f"cancel_dl")]])
