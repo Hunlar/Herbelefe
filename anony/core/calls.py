@@ -74,7 +74,10 @@ class TgCall(PyTgCalls):
 
         if not media.file_path:
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
-            return await self.play_next(chat_id)
+            if seek_time:
+                return False
+            await self.play_next(chat_id)
+            return False
 
         from anony import film_stream
         # Only archive-film URLs need Telegram byte prebuffering.
@@ -85,8 +88,10 @@ class TgCall(PyTgCalls):
             except Exception as exc:
                 logger.exception("Film prebuffer failed before playback.")
                 await message.edit_text(f"Film ön yüklemesi tamamlanamadı: {str(exc)[:180]}")
+                if seek_time:
+                    return False
                 await self.play_next(chat_id)
-                return
+                return False
 
         stream = types.MediaStream(
             media_path=media.file_path,
@@ -98,7 +103,7 @@ class TgCall(PyTgCalls):
                 if media.video
                 else types.MediaStream.Flags.IGNORE
             ),
-            ffmpeg_parameters=f"-ss {seek_time}" if seek_time > 1 else None,
+            ffmpeg_parameters=f"-ss {seek_time}" if seek_time > 0 else None,
         )
         try:
             await client.play(
@@ -164,12 +169,20 @@ class TgCall(PyTgCalls):
                             reply_markup=keyboard,
                         )
                     media.message_id = sent.id
+            return True
         except FileNotFoundError:
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
+            if seek_time:
+                return False
             await self.play_next(chat_id)
+            return False
         except exceptions.NoActiveGroupCall:
-            await self.stop(chat_id)
             await message.edit_text(_lang["error_no_call"])
+            if seek_time:
+                logger.warning("Seek failed: no active group call for %s; leaving call state untouched.", chat_id)
+                return False
+            await self.stop(chat_id)
+            return False
         except exceptions.NoAudioSourceFound:
             # Some FFmpeg builds cannot probe a chunked WebM stream. Retry this
             # track through the established full-download path instead of
@@ -181,14 +194,28 @@ class TgCall(PyTgCalls):
                 if media.file_path:
                     return await self.play_media(chat_id, message, media, seek_time)
             await message.edit_text(_lang["error_no_audio"])
+            if seek_time:
+                logger.exception("Seek could not open media source for chat %s; preserving call and queue.", chat_id)
+                return False
             await self.play_next(chat_id)
+            return False
         except (ConnectionError, ConnectionNotFound, TelegramServerError,
                 TransportParseException, TimeoutError):
+            if seek_time:
+                logger.exception("Seek transport failure in chat %s; not stopping the active call.", chat_id)
+                await message.edit_text("Konum değiştirilemedi. Bot sesli sohbetten ayrılma işlemi yapmadı; mevcut yayını kontrol edin.")
+                return False
             await self.stop(chat_id)
             await message.edit_text(_lang["error_tg_server"])
+            return False
         except RTMPStreamingUnsupported:
+            if seek_time:
+                logger.exception("Seek RTMP failure in chat %s; not stopping the active call.", chat_id)
+                await message.edit_text("Bu yayın biçiminde konum değiştirilemedi. Bot sesli sohbetten ayrılma işlemi yapmadı.")
+                return False
             await self.stop(chat_id)
             await message.edit_text(_lang["error_rtmp"])
+            return False
 
 
     async def replay(self, chat_id: int) -> None:
