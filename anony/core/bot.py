@@ -26,8 +26,9 @@ class Bot(pyrogram.Client):
 
     @staticmethod
     def _emoji_text(text):
-        from anony.helpers._custom_emoji import apply_custom_emojis
-        return apply_custom_emojis(text)
+        # Keep message text as plain Telegram-compatible text.
+        # Automatic custom-emoji HTML conversion caused ENTITY_TEXT_INVALID.
+        return text
 
     async def send_message(self, chat_id, text, *args, **kwargs):
         return await super().send_message(chat_id, self._emoji_text(text), *args, **kwargs)
