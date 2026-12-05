@@ -165,6 +165,12 @@ class TgCall(PyTgCalls):
         if getattr(call, "schedule_date", None):
             return
         chat_id = self._update_chat_id(update)
+        logger.info(
+            "Group-call update received: raw_chat_id=%s normalized_chat_id=%s suspended=%s",
+            getattr(update, "chat_id", None),
+            chat_id,
+            chat_id in self._suspended_chats if chat_id is not None else False,
+        )
         if chat_id is not None and chat_id in self._suspended_chats:
             asyncio.create_task(self._resume_after_reopen(chat_id))
 
