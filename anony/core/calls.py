@@ -225,9 +225,9 @@ class TgCall(PyTgCalls):
             await self.play_next(chat_id)
             return False
         except (ConnectionError, ConnectionNotFound, TelegramServerError,
+                TransportParseException, TimeoutError):
             if replacement_film_path:
                 await film_stream.close_stream(replacement_film_path)
-                TransportParseException, TimeoutError):
             if seek_time:
                 logger.exception("Seek transport failure in chat %s; not stopping the active call.", chat_id)
                 await message.edit_text("Konum değiştirilemedi. Bot sesli sohbetten ayrılma işlemi yapmadı; mevcut yayını kontrol edin.")
