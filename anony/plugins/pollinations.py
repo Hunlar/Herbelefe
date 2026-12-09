@@ -1,5 +1,6 @@
 """Generate images with the legacy Pollinations Classic image API."""
 
+import asyncio
 from io import BytesIO
 from urllib.parse import quote
 
