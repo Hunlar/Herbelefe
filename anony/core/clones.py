@@ -184,7 +184,7 @@ class CloneManager:
                 self.identity_handler,
                 filters.group
                 & filters.regex(
-                    r"(?i)^\\s*(?:sen\\s+kimsin|kimsin|ad[ıi]n\\s+ne|ism[ıi]n\\s+ne|senin\\s+ad[ıi]n\\s+ne|kendini\\s+tan[ıi]t|hangi\\s+botsun)[?!.,\\s]*$"
+                    r"(?i)^\s*(?:sen\s+kimsin|kimsin|ad[ıi]n\s+ne|ism[ıi]n\s+ne|senin\s+ad[ıi]n\s+ne|kendini\s+tan[ıi]t|hangi\s+botsun)[?!.,\s]*$"
                 ),
             ),
             group=0,
