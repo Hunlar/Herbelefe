@@ -197,16 +197,6 @@ class EltilerAI:
             await _show_genres(message, media)
             return True
 
-        # Opening a specific film/series from the AI is an admin-only action.
-        # Browsing the general catalog and genres remains available to everyone.
-        asks_to_open_media = any(
-            word.startswith(("izle", "oynat", "ac", "getir"))
-            for word in words
-        )
-        if asks_to_open_media and not await self._is_group_admin(message):
-            await self._deny_media_action(message)
-            return True
-
         # If a title was supplied, match it against the archive and open that item.
         cleaned = value
         for word in ("film", "filmi", "filmler", "dizi", "diziyi", "diziler",
@@ -225,6 +215,9 @@ class EltilerAI:
                 key=lambda item: item[0], reverse=True,
             )
             if ranked and ranked[0][0] >= 0.62:
+                if not await self._is_group_admin(message):
+                    await self._deny_media_action(message)
+                    return True
                 return await _show_group(message, media, ranked[0][1]["key"], edit=False)
         if media == "series":
             return await _show_page(message, "series", 0, edit=False)
