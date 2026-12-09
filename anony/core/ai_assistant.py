@@ -76,7 +76,7 @@ class EltilerAI:
         value = _norm(text)
         wants_series = any(word in value.split() for word in ("dizi", "diziyi", "diziler"))
         wants_movie = any(word in value.split() for word in ("film", "filmi", "filmler"))
-        action_words = ("ac", "izle", "izleyelim", "bul", "getir", "oner", "goster", "bakalim")
+        action_words = ("ac", "acalim", "izle", "izleyelim", "bul", "getir", "oner", "goster", "bakalim", "oynat")
         has_action = any(word in value.split() for word in action_words)
         if not ((wants_movie or wants_series) and has_action):
             return False
@@ -88,7 +88,7 @@ class EltilerAI:
             "macera": 12, "belgesel": 99,
         }
         genre_id = next((gid for name, gid in genre_map.items() if name in value), None)
-        if "tur" in value or genre_id is not None:
+        if "tur" in value or "turleri" in value or genre_id is not None:
             if genre_id is not None:
                 return await _show_page(message, f"{media}_genre_{genre_id}", 0, edit=False)
             await _show_genres(message, media)
@@ -97,7 +97,7 @@ class EltilerAI:
         # If a title was supplied, match it against the archive and open that item.
         cleaned = value
         for word in ("film", "filmi", "filmler", "dizi", "diziyi", "diziler",
-                     "acalim", "ac", "izleyelim", "izle", "bul", "getir", "lutfen"):
+                     "acalim", "ac", "oynat", "izleyelim", "izle", "bul", "getir", "lutfen"):
             cleaned = re.sub(rf"\b{word}\b", " ", cleaned)
         cleaned = re.sub(r"\s+", " ", cleaned).strip()
         if cleaned and len(cleaned) >= 2:
@@ -131,6 +131,13 @@ class EltilerAI:
             query = re.sub(rf"\b{word}\b", " ", query)
         query = re.sub(r"\s+", " ", query).strip()
         if not query:
+            if any(word in words for word in ("degistir", "sonraki")):
+                if await db.get_call(message.chat.id):
+                    await message.reply_text("⏭️ Sıradaki şarkıya geçiyorum...")
+                    await anon.play_next(message.chat.id)
+                else:
+                    await message.reply_text("Şu anda çalan bir şarkı yok. Önce bir şarkı isteyebilirsin.")
+                return True
             await message.reply_text("Hangi şarkıyı çalmamı istersin? Şarkı veya sanatçı adını yazabilirsin.")
             return True
 
