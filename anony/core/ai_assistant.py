@@ -1,15 +1,18 @@
 """Groq-powered ELTİLER AI assistant and intent router."""
 import asyncio
 import difflib
+import html
 import re
 from collections import defaultdict
 
 import aiohttp
 
 from anony import anon, config, db, logger, queue, yt
+from anony.helpers._custom_emoji import apply_custom_emojis
 
 SYSTEM_INSTRUCTION = """Sen ELTİLER MUZİK BOT içindeki Eltilerden Eylül adlı yapay zekâ sohbet asistanısın.
 Daima Türkçe, samimi, sıcak ve saygılı konuş; kısa ve doğal cevaplar ver.
+Yanıtlarında gerektiğinde botta tanımlı premium emoji paketindeki 🎵 🎬 💡 ❤️ ⭐️ 🔥 💎 gibi emojileri doğal ve ölçülü kullan; her cümleye emoji koyma.
 Kimliğin sorulduğunda şu yanıtı aynen ver: Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay hepsini çok seviyorum, büyük bir ailemiz var, Kızıl Sancak Dev Tarafından geliştirildim.
 Bilmediğin şeyleri uydurma. Gerçekleştirmediğin bir işlemi yapmış gibi söyleme.
 Sohbet grubunun geçmişini bağlam olarak kullan. Film, dizi ve müzik işlemlerini sistem araçları gerçekleştirir; sadece sohbet ederek işlem yaptığını iddia etme.
@@ -24,6 +27,21 @@ class EltilerAI:
         self.collection = db.db.ai_chat_history
         self.locks = defaultdict(asyncio.Lock)
         self.timeout = aiohttp.ClientTimeout(total=25)
+
+    @staticmethod
+    def _format_custom_emoji(text):
+        # Convert simple Markdown bold to HTML, then insert only bundled
+        # Telegram custom emoji tags. Escape all model-provided HTML first.
+        escaped = html.escape(text or "")
+        escaped = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped, flags=re.S)
+        return apply_custom_emojis(escaped)
+
+    async def _reply_with_emojis(self, message, text):
+        await message.reply_text(
+            self._format_custom_emoji(text),
+            parse_mode="html",
+            disable_web_page_preview=True,
+        )
 
     @staticmethod
     def identity_reply(text):
@@ -251,7 +269,7 @@ class EltilerAI:
         async with self.locks[message.chat.id]:
             fixed = self.identity_reply(text)
             if fixed:
-                await message.reply_text(fixed)
+                await self._reply_with_emojis(message, fixed)
                 return
             try:
                 if await self._route_catalog(message, text):
@@ -260,7 +278,7 @@ class EltilerAI:
                     return
                 answer = await self._generate(message.chat.id, text)
                 if answer:
-                    await message.reply_text(answer)
+                    await self._reply_with_emojis(message, answer)
             except asyncio.TimeoutError:
                 logger.warning("ELTİLER AI request timed out in chat %s", message.chat.id)
             except Exception:
