@@ -243,6 +243,16 @@ class EltilerAI:
                 await message.reply_text("Şu anda aktif bir müzik yayını yok.")
             return True
 
+        # Information-only questions remain open to all members.
+        asks_status_only = (
+            any(word.startswith(("calan", "caliyor")) for word in words)
+            and any(word in {"ne", "hangisi", "hangi"} for word in words)
+        )
+        # Every action that changes playback or starts a new song is admin-only.
+        if not asks_status_only and not await self._is_group_admin(message):
+            await self._deny_media_action(message)
+            return True
+
         if any(word.startswith(("tekrar", "dongu", "loop")) for word in words):
             if not await db.get_call(message.chat.id):
                 await message.reply_text("Tekrar ayarı için önce sesli sohbette bir parça çalıyor olmalı.")
@@ -252,16 +262,6 @@ class EltilerAI:
             else:
                 await db.set_loop(message.chat.id, 1)
                 await message.reply_text("🔂 Şu anki parçayı bir kez tekrar edeceğim.")
-            return True
-
-        # Information-only questions remain open to all members.
-        asks_status_only = (
-            any(word.startswith(("calan", "caliyor")) for word in words)
-            and any(word in {"ne", "hangisi", "hangi"} for word in words)
-        )
-        # Every action that changes playback or starts a new song is admin-only.
-        if not asks_status_only and not await self._is_group_admin(message):
-            await self._deny_media_action(message)
             return True
 
         # Natural-language transport controls use the existing player API.
