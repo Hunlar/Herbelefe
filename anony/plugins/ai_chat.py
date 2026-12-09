@@ -1,12 +1,12 @@
-"""ELTİLER AI: replies to ordinary text messages in group chats."""
+"""ELTİLER AI: replies only when explicitly addressed in group chats."""
 from pyrogram import filters
 
 from anony import app, config, logger
-from anony.core.ai_assistant import eltiler_ai
+from anony.core.ai_assistant import eltiler_ai, is_ai_triggered
 
 
 @app.on_message(filters.group & filters.text)
-async def eltiler_ai_group_handler(_, message):
+async def eltiler_ai_group_handler(client, message):
     # Ignore service messages, anonymous admins, bot accounts and commands.
     if not message.from_user or message.from_user.is_bot:
         return
@@ -15,6 +15,11 @@ async def eltiler_ai_group_handler(_, message):
     # Do not let the assistant answer its own outgoing messages.
     if message.outgoing:
         return
+
+    bot_user = client.me or await client.get_me()
+    if not is_ai_triggered(message, bot_user, names=("Eylül", "Eltiler")):
+        return
+
     await eltiler_ai.reply(message)
 
 

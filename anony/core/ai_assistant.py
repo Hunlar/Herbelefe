@@ -24,6 +24,32 @@ def _norm(value):
     value = (value or "").lower().translate(str.maketrans({"ı":"i","ş":"s","ğ":"g","ü":"u","ö":"o","ç":"c"}))
     return re.sub(r"[^a-z0-9 ]+", " ", value).strip()
 
+
+def is_ai_triggered(message, bot_user, names=()):
+    """Only respond when the bot is addressed by name or directly replied to."""
+    replied = getattr(message, "reply_to_message", None)
+    replied_user = getattr(replied, "from_user", None) if replied else None
+    if bot_user and replied_user and replied_user.id == bot_user.id:
+        return True
+
+    text = _norm(message.text or "")
+    if not text:
+        return False
+
+    candidates = [name for name in names if name]
+    username = getattr(bot_user, "username", None) if bot_user else None
+    if username:
+        candidates.append(username)
+
+    for name in candidates:
+        normalized_name = _norm(name)
+        if normalized_name and re.search(
+            rf"(?<![a-z0-9]){re.escape(normalized_name)}(?![a-z0-9])",
+            text,
+        ):
+            return True
+    return False
+
 class EltilerAI:
     def __init__(self):
         self.collection = db.db.ai_chat_history
