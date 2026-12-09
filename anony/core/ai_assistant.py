@@ -322,8 +322,8 @@ class EltilerAI:
             "iyi", "gider", "mi", "misin"
         )
         for word in remove_words:
-            query = re.sub(rf"\\b{word}\\w*\\b", " ", query)
-        query = re.sub(r"\\s+", " ", query).strip()
+            query = re.sub(rf"\b{word}\w*\b", " ", query)
+        query = re.sub(r"\s+", " ", query).strip()
 
         if not query:
             await message.reply_text("Ne açalım? Sanatçı ya da şarkı adını söyle, ben sesli sohbete getireyim. 🎶")
