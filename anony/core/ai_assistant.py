@@ -134,6 +134,23 @@ class EltilerAI:
         )
         return answer[:3500]
 
+    async def _is_group_admin(self, message):
+        """Only actual Telegram group admins may trigger media actions via AI."""
+        if not message.from_user:
+            return False
+        try:
+            admins = await db.get_admins(message.chat.id, reload=True)
+            return message.from_user.id in admins
+        except Exception:
+            logger.exception("Could not verify ELTİLER AI media-action admin in %s", message.chat.id)
+            return False
+
+    async def _deny_media_action(self, message):
+        await message.reply_text(
+            "🎧 Şarkı veya video açma yetkisi yalnızca grup yöneticilerinde. "
+            "Sohbet etmeye ve soru sormaya ise herkes devam edebilir."
+        )
+
     async def _route_catalog(self, message, text):
         from anony.core.film_catalog import film_catalog, normalize
         from anony.plugins.film_catalog import _show_menu, _show_page, _show_genres, _show_group
@@ -198,6 +215,9 @@ class EltilerAI:
                 key=lambda item: item[0], reverse=True,
             )
             if ranked and ranked[0][0] >= 0.62:
+                if not await self._is_group_admin(message):
+                    await self._deny_media_action(message)
+                    return True
                 return await _show_group(message, media, ranked[0][1]["key"], edit=False)
         if media == "series":
             return await _show_page(message, "series", 0, edit=False)
@@ -221,6 +241,16 @@ class EltilerAI:
                     await message.reply_text("Şu anda çalan parçanın bilgisine ulaşamadım.")
             else:
                 await message.reply_text("Şu anda aktif bir müzik yayını yok.")
+            return True
+
+        # Information-only questions remain open to all members.
+        asks_status_only = (
+            any(word.startswith(("calan", "caliyor")) for word in words)
+            and any(word in {"ne", "hangisi", "hangi"} for word in words)
+        )
+        # Every action that changes playback or starts a new song is admin-only.
+        if not asks_status_only and not await self._is_group_admin(message):
+            await self._deny_media_action(message)
             return True
 
         if any(word.startswith(("tekrar", "dongu", "loop")) for word in words):
