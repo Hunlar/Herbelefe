@@ -19,9 +19,15 @@ async def eltiler_ai_group_handler(client, message):
     bot_user = client.me or await client.get_me()
     addressed = is_ai_triggered(message, bot_user, names=("Quaresma",))
     media_request = eltiler_ai.is_media_request(message.text)
+    image_request = eltiler_ai.is_image_request(message.text)
     # Ordinary conversation stays quiet; explicit media requests work without
     # mentioning the bot or replying to one of its messages.
-    if not addressed and not media_request:
+    if not addressed and not media_request and not image_request:
+        return
+
+    if image_request:
+        from anony.plugins.pollinations import generate_image
+        await generate_image(message, message.text)
         return
 
     await eltiler_ai.reply(message)
