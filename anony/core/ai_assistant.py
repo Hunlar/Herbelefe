@@ -243,6 +243,53 @@ class EltilerAI:
             "Sohbet etmeye ve soru sormaya ise herkes devam edebilir."
         )
 
+    @staticmethod
+    def is_media_request(text):
+        """Recognize explicit music/film tasks without waking for ordinary chat."""
+        value = _norm(text)
+        words = value.split()
+        if not words:
+            return False
+
+        # Film and series catalog/search requests.
+        catalog_terms = ("film", "filmi", "filmler", "dizi", "diziyi",
+                         "diziler", "katalog", "katalogu", "arsiv", "arsivi")
+        catalog_actions = ("ac", "acalim", "ara", "bul", "getir", "listele",
+                           "goster", "izle", "izleyelim", "oner", "oynat")
+        if any(word.startswith(catalog_terms) for word in words):
+            return True
+        if any(word.startswith(("korku", "komedi", "aksiyon", "romantik",
+                                "dram", "gerilim", "animasyon", "macera",
+                                "belgesel")) for word in words) and any(
+            word in catalog_actions for word in words
+        ):
+            return True
+
+        # Clear music vocabulary and playback controls.
+        music_terms = ("sarki", "sarkiyi", "muzik", "parca", "dinle",
+                       "dinlesek", "dinleyelim", "sesli sohbet")
+        if any(term in value for term in music_terms):
+            return True
+        control_starts = ("duraklat", "beklet", "pause", "devam",
+                          "resume", "atla", "sonraki", "durdur",
+                          "kapat", "bitir", "tekrar", "dongu", "loop")
+        if any(word.startswith(control_starts) for word in words):
+            return True
+
+        # Artist/title + a playback verb, e.g. "Müslüm Gürses aç".
+        action_words = {"ac", "acarmisin", "cal", "calarmisin",
+                        "calalim", "oynat", "dinle", "dinleyelim",
+                        "dinlesek"}
+        if any(word in action_words for word in words):
+            subject = [word for word in words if word not in action_words and
+                       word not in {"lutfen", "bana", "bir", "tane", "olsada", "olsa", "da"}]
+            non_title_objects = {"kapiyi", "kapıyı", "pencereyi", "kamerayi",
+                                 "kamerayı", "mikrofonu", "mesaji", "mesajı",
+                                 "resmi", "fotografi", "fotografı"}
+            if len(subject) >= 2 and not any(word in non_title_objects for word in subject):
+                return True
+        return False
+
     async def _route_catalog(self, message, text):
         from anony.core.film_catalog import film_catalog, normalize
         from anony.plugins.film_catalog import _show_menu, _show_page, _show_genres, _show_group
