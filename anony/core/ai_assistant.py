@@ -74,12 +74,39 @@ class EltilerAI:
         escaped = html.escape(cls._clean_display_text(text))
         return apply_custom_emojis(escaped)
 
+    @staticmethod
+    def _split_reply(text, limit=3500):
+        """Split long plain-text answers at natural boundaries below Telegram's limit."""
+        remaining = str(text or "").strip()
+        chunks = []
+        while len(remaining) > limit:
+            cut = remaining.rfind("\n", 0, limit + 1)
+            if cut < limit // 2:
+                cut = max(
+                    remaining.rfind(". ", 0, limit + 1),
+                    remaining.rfind("? ", 0, limit + 1),
+                    remaining.rfind("! ", 0, limit + 1),
+                )
+                if cut >= limit // 2:
+                    cut += 1
+            if cut < limit // 2:
+                cut = remaining.rfind(" ", 0, limit + 1)
+            if cut <= 0:
+                cut = limit
+            chunks.append(remaining[:cut].strip())
+            remaining = remaining[cut:].strip()
+        if remaining:
+            chunks.append(remaining)
+        return chunks
+
     async def _reply_with_emojis(self, message, text):
-        await message.reply_text(
-            self._format_custom_emoji(text),
-            parse_mode=ParseMode.HTML,
-            disable_web_page_preview=True,
-        )
+        chunks = self._split_reply(self._clean_display_text(text))
+        for chunk in chunks:
+            await message.reply_text(
+                self._format_custom_emoji(chunk),
+                parse_mode=ParseMode.HTML,
+                disable_web_page_preview=True,
+            )
 
     @staticmethod
     def identity_reply(text, persona="eltiler"):
@@ -141,36 +168,51 @@ class EltilerAI:
             "model": config.GROQ_MODEL,
             "messages": messages,
             "temperature": 0.8,
-            "max_tokens": 300,
+            "max_tokens": 800,
         }
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
 
-        data = None
+        request_messages = list(messages)
+        answer_parts = []
         async with aiohttp.ClientSession(timeout=self.timeout) as session:
-            for attempt in range(3):
-                async with session.post(url, headers=headers, json=payload) as response:
-                    if response.status == 200:
-                        data = await response.json()
-                        break
-                    error_text = (await response.text())[:500]
-                    if response.status in (429, 500, 502, 503, 504) and attempt < 2:
-                        logger.warning(
-                            "ELTİLER AI Groq HTTP %s; retry %s/2: %s",
-                            response.status, attempt + 1, error_text,
-                        )
-                        await asyncio.sleep(1 + (attempt * 2))
-                        continue
-                    logger.warning("ELTİLER AI Groq HTTP %s: %s", response.status, error_text)
-                    return None
+            # Continue only when the provider explicitly reports a token-limit stop.
+            for continuation in range(3):
+                payload["messages"] = request_messages
+                data = None
+                for attempt in range(3):
+                    async with session.post(url, headers=headers, json=payload) as response:
+                        if response.status == 200:
+                            data = await response.json()
+                            break
+                        error_text = (await response.text())[:500]
+                        if response.status in (429, 500, 502, 503, 504) and attempt < 2:
+                            logger.warning(
+                                "ELTİLER AI Groq HTTP %s; retry %s/2: %s",
+                                response.status, attempt + 1, error_text,
+                            )
+                            await asyncio.sleep(1 + (attempt * 2))
+                            continue
+                        logger.warning("ELTİLER AI Groq HTTP %s: %s", response.status, error_text)
+                        return None
 
-        choices = (data or {}).get("choices") or []
-        answer = (
-            choices[0].get("message", {}).get("content", "").strip()
-            if choices else ""
-        )
+                choices = (data or {}).get("choices") or []
+                if not choices:
+                    break
+                choice = choices[0]
+                part = (choice.get("message", {}).get("content") or "").strip()
+                if part:
+                    answer_parts.append(part)
+                if choice.get("finish_reason") != "length" or not part or continuation == 2:
+                    break
+                request_messages.extend([
+                    {"role": "assistant", "content": part},
+                    {"role": "user", "content": "Önceki yanıtın kesildi. Kaldığın yerden devam et; önceki cümleleri tekrarlama."},
+                ])
+
+        answer = "\n".join(answer_parts).strip()
         if not answer:
             logger.warning("ELTİLER AI Groq returned an empty response.")
             return None
