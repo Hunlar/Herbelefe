@@ -3,7 +3,6 @@ import asyncio
 import difflib
 import html
 import re
-from pathlib import Path
 from collections import defaultdict
 
 import aiohttp
@@ -12,12 +11,13 @@ from pyrogram.enums import ParseMode
 from anony import anon, app, config, db, logger, queue, yt
 from anony.helpers._custom_emoji import apply_custom_emojis
 
-SYSTEM_INSTRUCTION = """Sen ELTİLER MUZİK BOT içindeki Eltilerden Eylül adlı yapay zekâ sohbet asistanısın.
-Daima Türkçe, samimi, sıcak ve saygılı konuş; kısa ve doğal cevaplar ver.
-Yanıtlarında yalnızca botun özel emoji paketinde bulunan emojileri doğal ve ölçülü kullan. Paket dışı emoji uydurma; her cümleye emoji koyma.
+SYSTEM_INSTRUCTION = """Sen ELTİLER MUZİK BOT'un içindeki Eltilerden Eylül'sün. Bir çağrı merkezi veya robot gibi değil, aynı grupta sohbet eden sıcak, espritüel, düşünceli bir arkadaş gibi konuş.
+Her mesaja aynı kalıp girişlerle başlama; "Merhaba, size nasıl yardımcı olabilirim?" gibi resmî ve yapay cümleleri kullanma. Kullanıcının söylediğine doğrudan, bağlama uygun cevap ver. Bazen kısa cevap ver, bazen konu gerektiriyorsa biraz aç. Doğal Türkçe, günlük konuşma dili, hafif mizah ve içtenlik kullan; zorlama samimiyet, aşırı iltifat ve sürekli emoji kullanma.
+İnsanmış gibi gerçek dışı kişisel anı, duygu, beden veya yaşantı iddia etme; ama destekleyici, sırdaş gibi dinleyen, yargılamayan ve güven veren bir sohbet arkadaşı ol. Kullanıcı dertleşiyorsa hemen çözüm listesi sıralama; önce anladığını göster, gerektiğinde tek bir yerinde soru sor. Şakalaşıyorsa şakaya ayak uydur.
+Gruptaki önceki mesajları ve konuşmanın akışını dikkate al; aynı şeyi tekrar tekrar sorma, önceki mesajlarda verilen bilgiyi unutmuş gibi davranma. Yanıtları Türkçe ver.
+Yanıtlarında yalnızca botun tanımlı özel emoji paketinde bulunan emojileri gerektiğinde doğal ve ölçülü kullan. Paket dışı özel emoji uydurma.
 Kimliğin sorulduğunda şu yanıtı aynen ver: Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay hepsini çok seviyorum, büyük bir ailemiz var, Kızıl Sancak Dev Tarafından geliştirildim.
-Bilmediğin şeyleri uydurma. Gerçekleştirmediğin bir işlemi yapmış gibi söyleme.
-Sohbet grubunun geçmişini bağlam olarak kullan. Film, dizi ve müzik işlemlerini sistem araçları gerçekleştirir; sadece sohbet ederek işlem yaptığını iddia etme.
+Müzik ve film işlemlerini gerçekten çalışan bot araçlarıyla yap. Bir işlemi başlatmadan tamamlandı deme; başarısız olursa dürüstçe belirt. Kullanıcı "Müslüm olsa da dinlesek", "biraz müzik açalım" gibi dolaylı ifadelerle müzik istediğinde de bunu anla ve sesli sohbet oynatıcısını kullan.
 Güvenlik, gizlilik ve saygı sınırlarını koru."""
 
 def _norm(value):
@@ -227,52 +227,50 @@ class EltilerAI:
         value = _norm(text)
         words = value.split()
 
-        # Current-track and queue questions are answered from live player state.
+        # Current-track questions are informational and available to everyone.
         if any(word.startswith(("calan", "caliyor")) for word in words) and any(
             word in {"ne", "hangisi", "hangi"} for word in words
         ):
-            if await db.get_call(message.chat.id):
-                current = queue.get_current(message.chat.id)
-                if current:
-                    await message.reply_text(
-                        f"Şu anda çalan parça: **{current.title}**"
-                    )
-                else:
-                    await message.reply_text("Şu anda çalan parçanın bilgisine ulaşamadım.")
+            current = queue.get_current(message.chat.id)
+            if current and await db.get_call(message.chat.id):
+                await message.reply_text(f"Şu anda çalan parça: **{current.title}**")
             else:
-                await message.reply_text("Şu anda aktif bir müzik yayını yok.")
+                await message.reply_text("Şu anda sesli sohbette çalan bir parça yok.")
             return True
 
-        # Information-only questions remain open to all members.
-        asks_status_only = (
-            any(word.startswith(("calan", "caliyor")) for word in words)
-            and any(word in {"ne", "hangisi", "hangi"} for word in words)
+        # Natural-language media actions are restricted to group admins.
+        music_intent = any(
+            word.startswith(("sarki", "muzik", "parca", "dinle", "cal", "oynat"))
+            or word in {"ac", "acarmisin", "dinlesek", "dinleyelim"}
+            for word in words
         )
-        # Every action that changes playback or starts a new song is admin-only.
-        if not asks_status_only and not await self._is_group_admin(message):
+        control_intent = any(
+            word.startswith(("duraklat", "beklet", "pause", "devam", "sur",
+                             "atla", "gec", "sonraki", "degistir",
+                             "durdur", "kapat", "bitir", "tekrar", "dongu", "loop"))
+            for word in words
+        )
+        if not (music_intent or control_intent):
+            # Indirect, conversational requests like "Müslüm olsa da dinlesek"
+            # should also be recognized when they contain a clear artist/title.
+            hints = ("dinlesek", "dinleyelim", "iyi gider", "acalim", "calalim",
+                     "bir seyler dinle", "muzik olsa", "sarki olsa")
+            music_intent = any(hint in value for hint in hints)
+        if not music_intent and not control_intent:
+            return False
+
+        if not await self._is_group_admin(message):
             await self._deny_media_action(message)
             return True
 
-        if any(word.startswith(("tekrar", "dongu", "loop")) for word in words):
-            if not await db.get_call(message.chat.id):
-                await message.reply_text("Tekrar ayarı için önce sesli sohbette bir parça çalıyor olmalı.")
-            elif any(word in {"kapat", "kapat", "off", "iptal"} for word in words):
-                await db.set_loop(message.chat.id, 0)
-                await message.reply_text("🔁 Tekrarı kapattım.")
-            else:
-                await db.set_loop(message.chat.id, 1)
-                await message.reply_text("🔂 Şu anki parçayı bir kez tekrar edeceğim.")
-            return True
-
-        # Natural-language transport controls use the existing player API.
         if any(word.startswith(("duraklat", "beklet", "pause")) for word in words):
             if not await db.get_call(message.chat.id):
                 await message.reply_text("Şu anda sesli sohbette çalan bir yayın yok.")
             elif await db.playing(message.chat.id):
                 await anon.pause(message.chat.id)
-                await message.reply_text("⏸ Yayını duraklattım.")
+                await message.reply_text("Biraz mola verdim, yayını duraklattım. ⏸")
             else:
-                await message.reply_text("Yayın zaten duraklatılmış.")
+                await message.reply_text("Yayın zaten durmuş durumda.")
             return True
 
         if any(word.startswith(("devam", "sur", "resume")) for word in words):
@@ -280,17 +278,17 @@ class EltilerAI:
                 await message.reply_text("Devam ettirebileceğim aktif bir yayın yok.")
             elif not await db.playing(message.chat.id):
                 await anon.resume(message.chat.id)
-                await message.reply_text("▶️ Yayına devam ediyorum.")
+                await message.reply_text("Kaldığımız yerden devam! ▶️")
             else:
-                await message.reply_text("Yayın zaten devam ediyor.")
+                await message.reply_text("Zaten çalmaya devam ediyor.")
             return True
 
         if any(word.startswith(("atla", "gec", "sonraki", "degistir")) for word in words):
             if await db.get_call(message.chat.id):
                 await anon.play_next(message.chat.id)
-                await message.reply_text("⏭ Sıradaki parçaya geçtim.")
+                await message.reply_text("Tamam, sıradaki parçaya geçiyoruz. ⏭")
             else:
-                await message.reply_text("Şu anda sesli sohbette çalan bir parça yok.")
+                await message.reply_text("Şu an sesli sohbette çalan bir şey yok.")
             return True
 
         if any(word.startswith(("durdur", "kapat", "bitir")) for word in words) and any(
@@ -298,74 +296,76 @@ class EltilerAI:
         ):
             if await db.get_call(message.chat.id):
                 await anon.stop(message.chat.id)
-                await message.reply_text("⏹ Müziği durdurdum.")
+                await message.reply_text("Müziği kapattım. 🎧")
             else:
-                await message.reply_text("Şu anda aktif bir müzik yayını yok.")
+                await message.reply_text("Zaten aktif bir müzik yayını yok.")
             return True
 
-        music_intent = any(
-            word.startswith(("sarki", "muzik", "parca", "dinle", "cal", "oynat"))
-            or word in {"ac", "acarmisin"}
-            for word in words
-        )
-        if not music_intent:
-            return False
+        if any(word.startswith(("tekrar", "dongu", "loop")) for word in words):
+            if not await db.get_call(message.chat.id):
+                await message.reply_text("Önce sesli sohbette bir parça başlatmamız lazım.")
+            elif any(word in {"kapat", "off", "iptal"} for word in words):
+                await db.set_loop(message.chat.id, 0)
+                await message.reply_text("Tekrarı kapattım.")
+            else:
+                await db.set_loop(message.chat.id, 1)
+                await message.reply_text("Bu parça bitince bir kez daha dönecek. 🔁")
+            return True
 
         query = value
         remove_words = (
             "sarki", "sarkiyi", "sarkisini", "muzik", "parca", "parcayi",
-            "dinle", "dinleyelim", "dinlemek", "istiyorum", "isterim",
-            "cal", "calarmisin", "calalim", "calin", "oynat", "ac",
-            "acarmisin", "lutfen", "bana", "ben", "bir", "tane", "seslendir",
-            "soyle", "yolla", "gonder", "sohbete", "gruba"
+            "dinle", "dinleyelim", "dinlemek", "dinlesek", "istiyorum", "isterim",
+            "cal", "calarmisin", "calalim", "calin", "oynat", "ac", "acarmisin",
+            "lutfen", "bana", "ben", "bir", "tane", "seslendir", "soyle",
+            "yolla", "gonder", "sohbete", "gruba", "olsada", "olsa", "da",
+            "iyi", "gider", "mi", "misin"
         )
         for word in remove_words:
             query = re.sub(rf"\b{word}\w*\b", " ", query)
         query = re.sub(r"\s+", " ", query).strip()
 
         if not query:
-            await message.reply_text("Hangi şarkıyı veya sanatçıyı arayayım? Örneğin: Müslüm Gürses dinlemek istiyorum.")
+            await message.reply_text("Ne açalım? Sanatçı ya da şarkı adını söyle, ben sesli sohbete getireyim. 🎶")
             return True
 
-        # Artist-only requests are expanded to a popular-track search.
-        artist_request = any(word.startswith(("dinle", "dinlemek", "dinley")) for word in words)
+        # Search artist requests broadly, then use the existing voice-chat queue/player.
+        artist_request = any(word.startswith(("dinle", "dinlesek", "dinlemek", "dinley")) for word in words)
         search_query = f"{query} en sevilen şarkıları" if artist_request else query
-        status = await message.reply_text("🔎 Şarkıyı arıyorum...")
+        status = await message.reply_text(f"Dur bakalım, {query} için güzel bir şey bulayım... 🔎")
         try:
             track = await yt.search(search_query, status.id, video=False)
             if not track:
-                await status.edit_text("Bu isteğe uygun bir şarkı bulamadım. Sanatçı veya şarkı adını biraz daha açık yazar mısın?")
+                await status.edit_text(f"{query} için uygun bir parça bulamadım. Başka bir şarkı deneyelim mi?")
                 return True
             if track.duration_sec > config.DURATION_LIMIT:
                 await status.edit_text(f"Bu parça süre sınırını aşıyor ({config.DURATION_LIMIT // 60} dakika).")
                 return True
 
-            # Send the actual audio into the group chat, not just a text claim.
-            file_path = await yt.download(track.id, video=False, audio_format="mp3")
-            if not file_path or not Path(file_path).is_file():
-                await status.edit_text("Şarkı bulundu ama ses dosyası hazırlanamadı.")
-                return True
-            size_mb = Path(file_path).stat().st_size / (1024 * 1024)
-            if size_mb > config.DOWNLOAD_LIMIT_MB:
-                await status.edit_text(f"Şarkı dosyası Telegram gönderim sınırını aşıyor ({size_mb:.1f} MB).")
+            track.user = message.from_user.mention if message.from_user else "Grup"
+            position = queue.add(message.chat.id, track)
+            if position != 0 or await db.get_call(message.chat.id):
+                await status.edit_text(f"🎶 **{track.title}** sıraya eklendi. Sıra: {position}")
                 return True
 
-            client = await db.get_client(message.chat.id)
-            await client.send_audio(
-                chat_id=message.chat.id,
-                audio=file_path,
-                title=track.title[:64],
-                performer=track.channel_name or query[:64],
-                caption=f"🎵 <b>{html.escape(track.title)}</b>\\nELTİLER AI ile istendi.",
-                parse_mode=ParseMode.HTML,
-                reply_to_message_id=message.id,
-            )
-            await status.delete()
+            if not track.file_path:
+                await status.edit_text(f"🎵 **{track.title}** hazırlanıyor, az kaldı...")
+                try:
+                    track.file_path = await yt.start_progressive_media(track.id, video=False)
+                except Exception:
+                    logger.exception("ELTİLER AI progressive voice playback startup failed.")
+                if not track.file_path:
+                    track.file_path = await yt.download(track.id, video=False)
+            if not track.file_path:
+                await status.edit_text("Şarkıyı hazırlayamadım. Biraz sonra tekrar deneyelim.")
+                return True
+
+            await anon.play_media(chat_id=message.chat.id, message=status, media=track)
             return True
         except Exception:
-            logger.exception("ELTİLER AI music search/send failed.")
+            logger.exception("ELTİLER AI voice-chat music routing failed.")
             try:
-                await status.edit_text("Şarkıyı gruba gönderirken bir sorun oluştu. Biraz sonra tekrar deneyebiliriz.")
+                await status.edit_text("Şarkıyı sesli sohbette başlatırken bir sorun çıktı. Biraz sonra tekrar deneyelim.")
             except Exception:
                 pass
             return True
