@@ -36,10 +36,10 @@ class EltilerAI:
         value = str(text or "")
         value = value.replace("\\n", " ").replace("/n", " ")
         value = re.sub(r"\*\*(.*?)\*\*", r"\1", value, flags=re.S)
-        value = re.sub(r"(?m)^\\s{0,3}#{1,6}\\s*", "", value)
-        value = re.sub(r"(?m)^\\s{0,3}[-*+]\\s+", "", value)
+        value = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", value)
+        value = re.sub(r"(?m)^\s{0,3}[-*+]\s+", "", value)
         value = re.sub(r"[*_`]", "", value)
-        value = re.sub(r"[ \\t]{2,}", " ", value)
+        value = re.sub(r"[ \t]{2,}", " ", value)
         return value.strip()
 
     @classmethod
