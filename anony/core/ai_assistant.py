@@ -1,14 +1,23 @@
-"""Gemini-powered group assistant for ELTİLER AI."""
+"""Gemini-powered ELTİLER AI assistant and intent router."""
 import asyncio
+import difflib
+import re
 from collections import defaultdict
+
 import aiohttp
-from anony import config, logger, db
+
+from anony import anon, config, db, logger, queue, yt
 
 SYSTEM_INSTRUCTION = """Sen ELTİLER MUZİK BOT içindeki Eltilerden Eylül adlı yapay zekâ sohbet asistanısın.
-Türkçe, samimi, sıcak ve saygılı konuş; kısa ve doğal cevaplar ver.
-Kendini soranlara şu kimliği koru: Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay; hepsini çok seviyorum, büyük bir ailemiz var. Kızıl Sancak Dev tarafından geliştirildim.
-Bot olup olmadığın sorulursa yapay zekâ asistanı olduğunu dürüstçe söyle. Bilmediğin şeyleri uydurma.
-Sohbet grubunun önceki mesajlarını bağlam olarak kullan. Film, dizi veya müzik isteğinde bunu anla ancak mevcut katalog/oynatma sistemiyle bağlantı kurulmadıkça işlem yaptığını iddia etme."""
+Daima Türkçe, samimi, sıcak ve saygılı konuş; kısa ve doğal cevaplar ver.
+Kimliğin sorulduğunda şu yanıtı aynen ver: Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay hepsini çok seviyorum, büyük bir ailemiz var, Kızıl Sancak Dev Tarafından geliştirildim.
+Bilmediğin şeyleri uydurma. Gerçekleştirmediğin bir işlemi yapmış gibi söyleme.
+Sohbet grubunun geçmişini bağlam olarak kullan. Film, dizi ve müzik işlemlerini sistem araçları gerçekleştirir; sadece sohbet ederek işlem yaptığını iddia etme.
+Güvenlik, gizlilik ve saygı sınırlarını koru."""
+
+def _norm(value):
+    value = (value or "").lower().translate(str.maketrans({"ı":"i","ş":"s","ğ":"g","ü":"u","ö":"o","ç":"c"}))
+    return re.sub(r"[^a-z0-9 ]+", " ", value).strip()
 
 class EltilerAI:
     def __init__(self):
@@ -18,10 +27,9 @@ class EltilerAI:
 
     @staticmethod
     def identity_reply(text):
-        import re
-        normalized = " ".join(re.sub(r"[^a-z0-9çğıöşüİı ]", " ", text.lower()).split())
+        normalized = _norm(text)
         triggers = ("sen kimsin", "kimsin", "bot musun", "sen bot musun",
-                    "adın ne", "ismin ne", "senin adın ne", "kendini tanıt")
+                    "adin ne", "ismin ne", "senin adin ne", "kendini tanit")
         if any(trigger in normalized for trigger in triggers):
             return ("Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay "
                     "hepsini çok seviyorum, büyük bir ailemiz var, "
@@ -33,6 +41,9 @@ class EltilerAI:
             return None
         doc = await self.collection.find_one({"_id": chat_id}) or {}
         history = list(doc.get("history") or [])
+        # Gemini expects alternating user/model turns and the final turn to be user.
+        if history and history[-1].get("role") == "user":
+            history = history[:-1]
         history.append({"role": "user", "parts": [{"text": user_text[:3000]}]})
         history = history[-12:]
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.GEMINI_MODEL}:generateContent"
@@ -53,12 +64,114 @@ class EltilerAI:
         if not answer:
             return None
         history.append({"role": "model", "parts": [{"text": answer[:3000]}]})
-        await self.collection.update_one({"_id": chat_id}, {"$set": {"history": history[-12:]}}, upsert=True)
+        await self.collection.update_one(
+            {"_id": chat_id}, {"$set": {"history": history[-12:]}}, upsert=True
+        )
         return answer[:3500]
+
+    async def _route_catalog(self, message, text):
+        from anony.core.film_catalog import film_catalog, normalize
+        from anony.plugins.film_catalog import _show_menu, _show_page, _show_genres, _show_group
+
+        value = _norm(text)
+        wants_series = any(word in value.split() for word in ("dizi", "diziyi", "diziler"))
+        wants_movie = any(word in value.split() for word in ("film", "filmi", "filmler"))
+        action_words = ("ac", "izle", "izleyelim", "bul", "getir", "oner", "goster", "bakalim")
+        has_action = any(word in value.split() for word in action_words)
+        if not ((wants_movie or wants_series) and has_action):
+            return False
+
+        media = "series" if wants_series else "movie"
+        genre_map = {
+            "korku": 27, "komedi": 35, "aksiyon": 28, "romantik": 10749,
+            "dram": 18, "gerilim": 53, "bilim kurgu": 878, "animasyon": 16,
+            "macera": 12, "belgesel": 99,
+        }
+        genre_id = next((gid for name, gid in genre_map.items() if name in value), None)
+        if "tur" in value or genre_id is not None:
+            if genre_id is not None:
+                return await _show_page(message, f"{media}_genre_{genre_id}", 0, edit=False)
+            await _show_genres(message, media)
+            return True
+
+        # If a title was supplied, match it against the archive and open that item.
+        cleaned = value
+        for word in ("film", "filmi", "filmler", "dizi", "diziyi", "diziler",
+                     "acalim", "ac", "izleyelim", "izle", "bul", "getir", "lutfen"):
+            cleaned = re.sub(rf"\b{word}\b", " ", cleaned)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if cleaned and len(cleaned) >= 2:
+            records = await film_catalog._records()
+            groups = film_catalog._series_groups(records) if media == "series" else film_catalog._movie_groups(records)
+            target = normalize(cleaned)
+            ranked = sorted(
+                ((difflib.SequenceMatcher(None, target, normalize(group["title"])).ratio(), group)
+                 for group in groups),
+                key=lambda item: item[0], reverse=True,
+            )
+            if ranked and ranked[0][0] >= 0.62:
+                return await _show_group(message, media, ranked[0][1]["key"], edit=False)
+        if media == "series":
+            return await _show_page(message, "series", 0, edit=False)
+        return await _show_menu(message, edit=False)
+
+    async def _route_music(self, message, text):
+        value = _norm(text)
+        words = value.split()
+        music_terms = {"sarki", "muzik", "cal", "calarmisin", "calalim", "calin",
+                       "dinleyelim", "dinlet", "arabesk", "rap", "pop", "oynat",
+                       "degistir", "sonraki"}
+        if not any(word in music_terms for word in words):
+            return False
+
+        query = value
+        for word in ("sarki", "sarkiyi", "muzik", "cal", "calarmisin", "calalim",
+                     "calin", "dinleyelim", "dinlet", "oynat", "degistir",
+                     "sonraki", "lutfen", "bana"):
+            query = re.sub(rf"\b{word}\b", " ", query)
+        query = re.sub(r"\s+", " ", query).strip()
+        if not query:
+            await message.reply_text("Hangi şarkıyı çalmamı istersin? Şarkı veya sanatçı adını yazabilirsin.")
+            return True
+
+        sent = await message.reply_text("🔎 Şarkı aranıyor...")
+        try:
+            track = await yt.search(query, sent.id, video=False)
+            if not track:
+                return await sent.edit_text("Bu şarkıyı bulamadım. Başka bir şarkı adı deneyebilirsin.")
+            if track.duration_sec > config.DURATION_LIMIT:
+                return await sent.edit_text(
+                    f"Şarkı süre sınırını aşıyor ({config.DURATION_LIMIT // 60} dakika)."
+                )
+            track.user = message.from_user.mention if message.from_user else "Grup"
+            position = queue.add(message.chat.id, track)
+            if position != 0 or await db.get_call(message.chat.id):
+                return await sent.edit_text(
+                    f"➕ **{track.title}** sıraya eklendi. Sıra: {position}"
+                )
+            if not track.file_path:
+                await sent.edit_text("🎵 Şarkı hazırlanıyor...")
+                try:
+                    track.file_path = await yt.start_progressive_media(track.id, video=False)
+                except Exception:
+                    logger.exception("ELTİLER AI progressive audio startup failed.")
+                if not track.file_path:
+                    track.file_path = await yt.download(track.id, video=False)
+            if not track.file_path:
+                return await sent.edit_text("Şarkı indirilemedi. Biraz sonra tekrar deneyebilirsin.")
+            await anon.play_media(chat_id=message.chat.id, message=sent, media=track)
+            return True
+        except Exception:
+            logger.exception("ELTİLER AI music routing failed.")
+            try:
+                await sent.edit_text("Şarkıyı başlatırken bir sorun oluştu. Mevcut müzik sistemi çalışmaya devam ediyor.")
+            except Exception:
+                pass
+            return True
 
     async def reply(self, message):
         text = (message.text or "").strip()
-        if not text or not config.GEMINI_API_KEY:
+        if not text:
             return
         async with self.locks[message.chat.id]:
             fixed = self.identity_reply(text)
@@ -66,6 +179,10 @@ class EltilerAI:
                 await message.reply_text(fixed)
                 return
             try:
+                if await self._route_catalog(message, text):
+                    return
+                if await self._route_music(message, text):
+                    return
                 answer = await self._generate(message.chat.id, text)
                 if answer:
                     await message.reply_text(answer)
