@@ -76,8 +76,8 @@ class EltilerAI:
         value = _norm(text)
         wants_series = any(word in value.split() for word in ("dizi", "diziyi", "diziler"))
         wants_movie = any(word in value.split() for word in ("film", "filmi", "filmler"))
-        action_words = ("ac", "acalim", "izle", "izleyelim", "bul", "getir", "oner", "goster", "bakalim", "oynat")
-        has_action = any(word in value.split() for word in action_words)
+        action_words = ("ac", "acalim", "izle", "izleyelim", "bul", "getir", "oner", "goster", "bakalim", "oynat", "tur", "turleri")
+        has_action = any(word in value.split() for word in action_words) or any(genre in value for genre in ("korku", "komedi", "aksiyon", "romantik", "dram", "gerilim", "bilim kurgu", "animasyon", "macera", "belgesel"))
         if not ((wants_movie or wants_series) and has_action):
             return False
 
