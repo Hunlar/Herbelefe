@@ -81,13 +81,16 @@ async def generate_image(message: types.Message, prompt: str):
         )
     except Exception as exc:
         error_text = str(exc)
-        if f"HTTP {RETRYABLE_STATUS}:" in error_text:
+        if "HTTP 402:" in error_text:
             user_error = (
-                "Pollinations görsel servisi şu anda kapasite sınırında. "
-                "10 saniye sonra tekrar deneyebilirsin veya API anahtarı kullanabilirsin."
+                "Şu anda görsel oluşturulamıyor. Lütfen biraz bekleyip tekrar dene."
+            )
+        elif f"HTTP {RETRYABLE_STATUS}:" in error_text:
+            user_error = (
+                "Görsel servisi şu anda yoğun. Lütfen biraz sonra tekrar dene."
             )
         else:
-            user_error = f"Görsel oluşturulamadı: {error_text[:350]}"
+            user_error = "Görsel oluşturulurken bir sorun oluştu. Lütfen tekrar dene."
         await status.edit_text(user_error)
 
 
