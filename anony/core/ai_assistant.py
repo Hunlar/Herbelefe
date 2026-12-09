@@ -80,7 +80,7 @@ class EltilerAI:
         remaining = str(text or "").strip()
         chunks = []
         while len(remaining) > limit:
-            cut = remaining.rfind("\\n", 0, limit + 1)
+            cut = remaining.rfind("\n", 0, limit + 1)
             if cut < limit // 2:
                 cut = max(
                     remaining.rfind(". ", 0, limit + 1),
@@ -212,7 +212,7 @@ class EltilerAI:
                     {"role": "user", "content": "Önceki yanıtın kesildi. Kaldığın yerden devam et; önceki cümleleri tekrarlama."},
                 ])
 
-        answer = "\\n".join(answer_parts).strip()
+        answer = "\n".join(answer_parts).strip()
         if not answer:
             logger.warning("ELTİLER AI Groq returned an empty response.")
             return None
