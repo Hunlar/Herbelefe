@@ -1,4 +1,4 @@
-""""Generate images with the Pollinations Classic image API."""
+"""Generate images with the Pollinations Classic image API."""
 
 import asyncio
 from io import BytesIO
@@ -56,9 +56,7 @@ async def generate_image(message: types.Message, prompt: str):
             try:
                 image_data = await _request_image(session, url, params)
             except RuntimeError as exc:
-                # Classic API explicitly asks clients to retry after 10 seconds
-                # when its shared capacity is exhausted (HTTP 503).
-                if "HTTP 503:" not in str(exc):
+                if f"HTTP {RETRYABLE_STATUS}:" not in str(exc):
                     raise
                 await status.edit_text(
                     "Pollinations şu anda yoğun. 10 saniye bekleyip yeniden deniyorum..."
@@ -70,7 +68,7 @@ async def generate_image(message: types.Message, prompt: str):
         image_file.name = "pollinations.png"
         await message.reply_photo(
             photo=image_file,
-            caption=f"{prompt[:900]}\\n\\nÜretildi: Pollinations.ai",
+            caption=f"{prompt[:900]}\n\nÜretildi: Pollinations.ai",
             reply_to_message_id=message.id,
         )
         try:
@@ -78,10 +76,12 @@ async def generate_image(message: types.Message, prompt: str):
         except Exception:
             pass
     except asyncio.TimeoutError:
-        await status.edit_text("Görsel üretimi zaman aşımına uğradı. Daha sonra tekrar deneyebilirsin.")
+        await status.edit_text(
+            "Görsel üretimi zaman aşımına uğradı. Daha sonra tekrar deneyebilirsin."
+        )
     except Exception as exc:
         error_text = str(exc)
-        if "HTTP 503:" in error_text:
+        if f"HTTP {RETRYABLE_STATUS}:" in error_text:
             user_error = (
                 "Pollinations görsel servisi şu anda kapasite sınırında. "
                 "10 saniye sonra tekrar deneyebilirsin veya API anahtarı kullanabilirsin."
