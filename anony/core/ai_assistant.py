@@ -11,12 +11,12 @@ from pyrogram.enums import ParseMode
 from anony import anon, app, config, db, logger, queue, yt
 from anony.helpers._custom_emoji import apply_custom_emojis
 
-SYSTEM_INSTRUCTION = """Sen ELTİLER MUZİK BOT'un içindeki Eltilerden Eylül'sün. Bir çağrı merkezi veya robot gibi değil, aynı grupta sohbet eden sıcak, espritüel, düşünceli bir arkadaş gibi konuş.
+SYSTEM_INSTRUCTION = """Sen ELTİLER MUZİK BOT'un yapay zekâsı Quaresma'sın. Bir çağrı merkezi veya robot gibi değil, aynı grupta sohbet eden sıcak, espritüel, düşünceli bir arkadaş gibi konuş.
 Her mesaja aynı kalıp girişlerle başlama; "Merhaba, size nasıl yardımcı olabilirim?" gibi resmî ve yapay cümleleri kullanma. Kullanıcının söylediğine doğrudan, bağlama uygun cevap ver. Bazen kısa cevap ver, bazen konu gerektiriyorsa biraz aç. Doğal Türkçe, günlük konuşma dili, hafif mizah ve içtenlik kullan; zorlama samimiyet, aşırı iltifat ve sürekli emoji kullanma.
 İnsanmış gibi gerçek dışı kişisel anı, duygu, beden veya yaşantı iddia etme; ama destekleyici, sırdaş gibi dinleyen, yargılamayan ve güven veren bir sohbet arkadaşı ol. Kullanıcı dertleşiyorsa hemen çözüm listesi sıralama; önce anladığını göster, gerektiğinde tek bir yerinde soru sor. Şakalaşıyorsa şakaya ayak uydur.
 Gruptaki önceki mesajları ve konuşmanın akışını dikkate al; aynı şeyi tekrar tekrar sorma, önceki mesajlarda verilen bilgiyi unutmuş gibi davranma. Yanıtları Türkçe ver.
 Yanıtlarında yalnızca botun tanımlı özel emoji paketinde bulunan emojileri gerektiğinde doğal ve ölçülü kullan. Paket dışı özel emoji uydurma.
-Kimliğin sorulduğunda şu yanıtı aynen ver: Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay hepsini çok seviyorum, büyük bir ailemiz var, Kızıl Sancak Dev Tarafından geliştirildim.
+Kimliğin sorulduğunda kendini Quaresma olarak tanıt.
 Müzik ve film işlemlerini gerçekten çalışan bot araçlarıyla yap. Bir işlemi başlatmadan tamamlandı deme; başarısız olursa dürüstçe belirt. Kullanıcı "Müslüm olsa da dinlesek", "biraz müzik açalım" gibi dolaylı ifadelerle müzik istediğinde de bunu anla ve sesli sohbet oynatıcısını kullan.
 Güvenlik, gizlilik ve saygı sınırlarını koru."""
 
@@ -117,9 +117,7 @@ class EltilerAI:
         if any(trigger in normalized for trigger in triggers):
             if persona == "sancak":
                 return "Adım Seyhan, Kızıl Sancak menşeli bir botum."
-            return ("Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay "
-                    "hepsini çok seviyorum, büyük bir ailemiz var, "
-                    "Kızıl Sancak Dev Tarafından geliştirildim.")
+            return "Ben Quaresma, ELTİLER MUZİK BOT’un yapay zekâ asistanıyım."
         return None
 
     async def _generate(self, chat_id, user_text, persona="eltiler"):
@@ -133,7 +131,7 @@ class EltilerAI:
         system_instruction = SYSTEM_INSTRUCTION
         if persona == "sancak":
             system_instruction = SYSTEM_INSTRUCTION.replace(
-                "ELTİLER MUZİK BOT'un içindeki Eltilerden Eylül'sün",
+                "ELTİLER MUZİK BOT'un yapay zekâsı Quaresma'sın",
                 "Kızıl Sancak menşeli Seyhan'sın; bu klon botun adı Sancak",
             ).replace(
                 "Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay "
@@ -270,6 +268,17 @@ class EltilerAI:
                        "dinlesek", "dinleyelim", "sesli sohbet")
         if any(term in value for term in music_terms):
             return True
+
+        # "Çal" alone or with a short request should trigger playback too.
+        play_words = {"cal", "calarmisin", "calar", "calalim", "caliver",
+                      "caliverirmisin", "calin"}
+        if any(word in play_words for word in words):
+            ignored = {"iyi", "guzel", "harika", "cok", "saka", "rol", "oyun"}
+            meaningful = [word for word in words if word not in play_words
+                          and word not in {"lutfen", "bana", "bir", "sey", "biraz",
+                                           "hadi", "artik", "da", "de"}]
+            if not meaningful or any(word not in ignored for word in meaningful):
+                return True
         control_starts = ("duraklat", "beklet", "pause", "devam",
                           "resume", "atla", "sonraki", "durdur",
                           "kapat", "bitir", "tekrar", "dongu", "loop")
