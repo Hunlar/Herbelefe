@@ -121,6 +121,21 @@ class CloneManager:
                 except OSError:
                     logger.warning("Could not remove temporary broadcast media: %s", media_path)
 
+    async def identity_handler(self, client, message):
+        """Give clone bots their own Sancak identity; the main bot is untouched."""
+        if not message.from_user or message.from_user.is_bot:
+            return
+        text = (message.text or "").lower().translate(
+            str.maketrans({"ı": "i", "ş": "s", "ğ": "g", "ü": "u", "ö": "o", "ç": "c"})
+        )
+        text = " ".join(text.split())
+        identity_questions = (
+            "sen kimsin", "kimsin", "adin ne", "ismin ne",
+            "senin adin ne", "kendini tanit", "hangi botsun",
+        )
+        if any(trigger in text for trigger in identity_questions):
+            await message.reply_text("Adım Seyhan, Kızıl Sancak menşeli bir botum.")
+
     async def validate_token(self, token):
         timeout = aiohttp.ClientTimeout(total=15)
         async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -164,6 +179,10 @@ class CloneManager:
             group=-1,
         )
         client.add_handler(MessageHandler(self.track_group_handler, filters.group), group=10)
+        client.add_handler(
+            MessageHandler(self.identity_handler, filters.group & filters.text),
+            group=0,
+        )
         client.add_handler(MessageHandler(self.play_handler, filters.command(["play", "vplay", "video"])))
         client.add_handler(MessageHandler(self.film_search_handler, filters.command(["dizi", "hplay"])))
         client.add_handler(MessageHandler(self.stop_handler, filters.command(["stop", "end"])))
