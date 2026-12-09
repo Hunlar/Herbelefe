@@ -90,6 +90,7 @@ class Bot(pyrogram.Client):
             pyrogram.types.BotCommand("queue", "Yayın sırasını göster"),
             pyrogram.types.BotCommand("settings", "Grup ayarları"),
             pyrogram.types.BotCommand("clone", "Kendi müzik botunu oluştur"),
+            pyrogram.types.BotCommand("img", "Yapay zekâ ile görsel oluştur"),
         ]
         try:
             await self.set_bot_commands(commands)
