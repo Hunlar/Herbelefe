@@ -56,14 +56,14 @@ def _list_keyboard(category, page, groups, has_more):
 
 async def _show_genres(message, media_type):
     genres = MOVIE_GENRES if media_type == "movie" else SERIES_GENRES
-    buttons = [
+    genre_buttons = [
         buttons.ikb(
             "🎭 " + title,
             callback_data="fc:list:" + media_type + "_genre_" + str(genre_id) + ":0"
         )
         for genre_id, title in genres.items()
     ]
-    rows = [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
+    rows = [genre_buttons[index:index + 2] for index in range(0, len(genre_buttons), 2)]
     rows.append([buttons.ikb("🏠 Ana Menü", callback_data="fc:menu")])
     heading = "🎭 FİLM TÜRLERİ" if media_type == "movie" else "📚 DİZİ TÜRLERİ"
     text = "<b>" + heading + "</b>\n\nGörüntülemek istediğin türü seç:"
