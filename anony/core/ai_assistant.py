@@ -516,6 +516,30 @@ class EltilerAI:
                 pass
             return True
 
+    @staticmethod
+    def is_image_request(text):
+        """Detect direct image-generation requests without waking for casual mentions."""
+        value = _norm(text)
+        image_actions = (
+            "ciz", "olustur", "uret", "tasarla", "hazirla", "yap",
+            "resmet", "illustrate", "generate", "create", "draw", "design",
+        )
+        image_nouns = (
+            "resim", "resmi", "gorsel", "fotograf", "foto", "portre",
+            "illustrasyon", "image", "logo", "wallpaper", "afis",
+        )
+        words = value.split()
+        has_action = any(
+            word in image_actions or word.startswith(
+                ("ciz", "olustur", "uret", "tasarla", "hazirla", "resmet")
+            )
+            for word in words
+        )
+        has_noun = any(word.startswith(image_nouns) for word in words)
+        return has_action and (
+            has_noun or any(word.startswith(("ciz", "resmet", "draw", "illustrate")) for word in words)
+        )
+
     async def reply(self, message, persona="eltiler"):
         text = (message.text or "").strip()
         if not text:
