@@ -1,4 +1,4 @@
-"""Gemini-powered ELTİLER AI assistant and intent router."""
+"""Groq-powered ELTİLER AI assistant and intent router."""
 import asyncio
 import difflib
 import re
@@ -37,33 +37,78 @@ class EltilerAI:
         return None
 
     async def _generate(self, chat_id, user_text):
-        if not config.GEMINI_API_KEY:
+        api_key = config.GROQ_API_KEY
+        if not api_key:
+            logger.warning("ELTİLER AI is waiting for GROQ_API_KEY.")
             return None
+
         doc = await self.collection.find_one({"_id": chat_id}) or {}
-        history = list(doc.get("history") or [])
-        # Gemini expects alternating user/model turns and the final turn to be user.
-        if history and history[-1].get("role") == "user":
-            history = history[:-1]
-        history.append({"role": "user", "parts": [{"text": user_text[:3000]}]})
-        history = history[-12:]
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.GEMINI_MODEL}:generateContent"
+        stored_history = list(doc.get("history") or [])
+        messages = [{"role": "system", "content": SYSTEM_INSTRUCTION}]
+
+        # Migrate the previous Gemini history format to OpenAI-compatible messages.
+        for item in stored_history[-12:]:
+            role = item.get("role", "user")
+            role = "assistant" if role in ("model", "assistant") else "user"
+            content = item.get("content")
+            if not content:
+                content = " ".join(
+                    part.get("text", "")
+                    for part in item.get("parts", [])
+                    if isinstance(part, dict) and part.get("text")
+                )
+            if content:
+                messages.append({"role": role, "content": content[:3000]})
+
+        # Keep the conversation bounded and always end with the current user message.
+        messages = [messages[0]] + messages[-10:]
+        if messages[-1].get("role") == "user" and messages[-1].get("content") == user_text[:3000]:
+            messages.pop()
+        messages.append({"role": "user", "content": user_text[:3000]})
+
+        url = "https://api.groq.com/openai/v1/chat/completions"
         payload = {
-            "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
-            "contents": history,
-            "generationConfig": {"temperature": 0.8, "maxOutputTokens": 220},
+            "model": config.GROQ_MODEL,
+            "messages": messages,
+            "temperature": 0.8,
+            "max_tokens": 300,
         }
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+
+        data = None
         async with aiohttp.ClientSession(timeout=self.timeout) as session:
-            async with session.post(url, params={"key": config.GEMINI_API_KEY}, json=payload) as response:
-                if response.status != 200:
-                    logger.warning("ELTİLER AI Gemini HTTP %s: %s", response.status, (await response.text())[:400])
+            for attempt in range(3):
+                async with session.post(url, headers=headers, json=payload) as response:
+                    if response.status == 200:
+                        data = await response.json()
+                        break
+                    error_text = (await response.text())[:500]
+                    if response.status in (429, 500, 502, 503, 504) and attempt < 2:
+                        logger.warning(
+                            "ELTİLER AI Groq HTTP %s; retry %s/2: %s",
+                            response.status, attempt + 1, error_text,
+                        )
+                        await asyncio.sleep(1 + (attempt * 2))
+                        continue
+                    logger.warning("ELTİLER AI Groq HTTP %s: %s", response.status, error_text)
                     return None
-                data = await response.json()
-        candidates = data.get("candidates") or []
-        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
-        answer = " ".join(p.get("text", "") for p in parts if p.get("text")).strip()
+
+        choices = (data or {}).get("choices") or []
+        answer = (
+            choices[0].get("message", {}).get("content", "").strip()
+            if choices else ""
+        )
         if not answer:
+            logger.warning("ELTİLER AI Groq returned an empty response.")
             return None
-        history.append({"role": "model", "parts": [{"text": answer[:3000]}]})
+
+        history = []
+        for item in messages[1:]:
+            history.append({"role": item["role"], "content": item["content"][:3000]})
+        history.append({"role": "assistant", "content": answer[:3000]})
         await self.collection.update_one(
             {"_id": chat_id}, {"$set": {"history": history[-12:]}}, upsert=True
         )

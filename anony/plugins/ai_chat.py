@@ -20,5 +20,5 @@ async def eltiler_ai_group_handler(_, message):
 
 logger.info(
     "ELTİLER AI group listener %s",
-    "enabled" if config.GEMINI_API_KEY else "waiting for GEMINI_API_KEY",
+    "enabled" if config.GROQ_API_KEY else "waiting for GROQ_API_KEY",
 )
