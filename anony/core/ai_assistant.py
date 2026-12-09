@@ -207,6 +207,33 @@ class EltilerAI:
         value = _norm(text)
         words = value.split()
 
+        # Current-track and queue questions are answered from live player state.
+        if any(word.startswith(("calan", "caliyor")) for word in words) and any(
+            word in {"ne", "hangisi", "hangi"} for word in words
+        ):
+            if await db.get_call(message.chat.id):
+                current = queue.get_current(message.chat.id)
+                if current:
+                    await message.reply_text(
+                        f"Şu anda çalan parça: **{current.title}**"
+                    )
+                else:
+                    await message.reply_text("Şu anda çalan parçanın bilgisine ulaşamadım.")
+            else:
+                await message.reply_text("Şu anda aktif bir müzik yayını yok.")
+            return True
+
+        if any(word.startswith(("tekrar", "dongu", "loop")) for word in words):
+            if not await db.get_call(message.chat.id):
+                await message.reply_text("Tekrar ayarı için önce sesli sohbette bir parça çalıyor olmalı.")
+            elif any(word in {"kapat", "kapat", "off", "iptal"} for word in words):
+                await db.set_loop(message.chat.id, 0)
+                await message.reply_text("🔁 Tekrarı kapattım.")
+            else:
+                await db.set_loop(message.chat.id, 1)
+                await message.reply_text("🔂 Şu anki parçayı bir kez tekrar edeceğim.")
+            return True
+
         # Natural-language transport controls use the existing player API.
         if any(word.startswith(("duraklat", "beklet", "pause")) for word in words):
             if not await db.get_call(message.chat.id):
