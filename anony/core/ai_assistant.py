@@ -134,10 +134,8 @@ class EltilerAI:
                 "ELTİLER MUZİK BOT'un yapay zekâsı Quaresma'sın",
                 "Kızıl Sancak menşeli Seyhan'sın; bu klon botun adı Sancak",
             ).replace(
-                "Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay "
-                "hepsini çok seviyorum, büyük bir ailemiz var, "
-                "Kızıl Sancak Dev Tarafından geliştirildim.",
-                "Adım Seyhan, Kızıl Sancak menşeli bir botum.",
+                "Kimliğin sorulduğunda kendini Quaresma olarak tanıt.",
+                "Kimliğin sorulduğunda kendini Seyhan olarak tanıt.",
             )
         messages = [{"role": "system", "content": system_instruction}]
 
