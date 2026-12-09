@@ -56,17 +56,20 @@ class EltilerAI:
         )
 
     @staticmethod
-    def identity_reply(text):
+    def identity_reply(text, persona="eltiler"):
         normalized = _norm(text)
         triggers = ("sen kimsin", "kimsin", "bot musun", "sen bot musun",
-                    "adin ne", "ismin ne", "senin adin ne", "kendini tanit")
+                    "adin ne", "ismin ne", "senin adin ne", "kendini tanit",
+                    "hangi botsun")
         if any(trigger in normalized for trigger in triggers):
+            if persona == "sancak":
+                return "Adım Seyhan, Kızıl Sancak menşeli bir botum."
             return ("Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay "
                     "hepsini çok seviyorum, büyük bir ailemiz var, "
                     "Kızıl Sancak Dev Tarafından geliştirildim.")
         return None
 
-    async def _generate(self, chat_id, user_text):
+    async def _generate(self, chat_id, user_text, persona="eltiler"):
         api_key = config.GROQ_API_KEY
         if not api_key:
             logger.warning("ELTİLER AI is waiting for GROQ_API_KEY.")
@@ -74,7 +77,18 @@ class EltilerAI:
 
         doc = await self.collection.find_one({"_id": chat_id}) or {}
         stored_history = list(doc.get("history") or [])
-        messages = [{"role": "system", "content": SYSTEM_INSTRUCTION}]
+        system_instruction = SYSTEM_INSTRUCTION
+        if persona == "sancak":
+            system_instruction = SYSTEM_INSTRUCTION.replace(
+                "ELTİLER MUZİK BOT'un içindeki Eltilerden Eylül'sün",
+                "Kızıl Sancak menşeli Seyhan'sın; bu klon botun adı Sancak",
+            ).replace(
+                "Ben Eltilerden Eylül, iki eltim daha var Freyya ve İlay "
+                "hepsini çok seviyorum, büyük bir ailemiz var, "
+                "Kızıl Sancak Dev Tarafından geliştirildim.",
+                "Adım Seyhan, Kızıl Sancak menşeli bir botum.",
+            )
+        messages = [{"role": "system", "content": system_instruction}]
 
         # Migrate the previous Gemini history format to OpenAI-compatible messages.
         for item in stored_history[-12:]:
@@ -380,21 +394,28 @@ class EltilerAI:
                 pass
             return True
 
-    async def reply(self, message):
+    async def reply(self, message, persona="eltiler"):
         text = (message.text or "").strip()
         if not text:
             return
         async with self.locks[message.chat.id]:
-            fixed = self.identity_reply(text)
+            fixed = self.identity_reply(text, persona=persona)
             if fixed:
                 await self._reply_with_emojis(message, fixed)
                 return
             try:
-                if await self._route_catalog(message, text):
-                    return
-                if await self._route_music(message, text):
-                    return
-                answer = await self._generate(message.chat.id, text)
+                # Clone bots use their own command/playback handlers. Do not route
+                # natural-language media actions through the main ELTİLER player.
+                if persona != "sancak":
+                    if await self._route_catalog(message, text):
+                        return
+                    if await self._route_music(message, text):
+                        return
+                history_key = (
+                    message.chat.id if persona == "eltiler"
+                    else f"{message.chat.id}:{persona}"
+                )
+                answer = await self._generate(history_key, text, persona=persona)
                 if answer:
                     await self._reply_with_emojis(message, answer)
             except asyncio.TimeoutError:

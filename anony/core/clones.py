@@ -12,6 +12,7 @@ from anony import app, config, db, film_archive, film_stream, lang, logger, user
 from anony.helpers import Track
 from anony.core.youtube_stream import youtube_stream
 from anony.core.message_cleanup import delete_after
+from anony.core.ai_assistant import eltiler_ai
 
 class CloneManager:
     """Runs BotFather-created clone bots on the same Heroku worker."""
@@ -121,20 +122,16 @@ class CloneManager:
                 except OSError:
                     logger.warning("Could not remove temporary broadcast media: %s", media_path)
 
-    async def identity_handler(self, client, message):
-        """Give clone bots their own Sancak identity; the main bot is untouched."""
+    async def ai_chat_handler(self, client, message):
+        """Run the Sancak AI on messages received by this clone client."""
         if not message.from_user or message.from_user.is_bot:
             return
-        text = (message.text or "").lower().translate(
-            str.maketrans({"ı": "i", "ş": "s", "ğ": "g", "ü": "u", "ö": "o", "ç": "c"})
-        )
-        text = " ".join(text.split())
-        identity_questions = (
-            "sen kimsin", "kimsin", "adin ne", "ismin ne",
-            "senin adin ne", "kendini tanit", "hangi botsun",
-        )
-        if any(trigger in text for trigger in identity_questions):
-            await message.reply_text("Adım Seyhan, Kızıl Sancak menşeli bir botum.")
+        text = (message.text or "").strip()
+        if not text or text.startswith("/"):
+            return
+        if message.outgoing:
+            return
+        await eltiler_ai.reply(message, persona="sancak")
 
     async def validate_token(self, token):
         timeout = aiohttp.ClientTimeout(total=15)
@@ -180,14 +177,8 @@ class CloneManager:
         )
         client.add_handler(MessageHandler(self.track_group_handler, filters.group), group=10)
         client.add_handler(
-            MessageHandler(
-                self.identity_handler,
-                filters.group
-                & filters.regex(
-                    r"(?i)^\s*(?:sen\s+kimsin|kimsin|ad[ıi]n\s+ne|ism[ıi]n\s+ne|senin\s+ad[ıi]n\s+ne|kendini\s+tan[ıi]t|hangi\s+botsun)[?!.,\s]*$"
-                ),
-            ),
-            group=0,
+            MessageHandler(self.ai_chat_handler, filters.group & filters.text),
+            group=20,
         )
         client.add_handler(MessageHandler(self.play_handler, filters.command(["play", "vplay", "video"])))
         client.add_handler(MessageHandler(self.film_search_handler, filters.command(["dizi", "hplay"])))
