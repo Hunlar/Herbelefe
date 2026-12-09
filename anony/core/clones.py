@@ -12,7 +12,7 @@ from anony import app, config, db, film_archive, film_stream, lang, logger, user
 from anony.helpers import Track
 from anony.core.youtube_stream import youtube_stream
 from anony.core.message_cleanup import delete_after
-from anony.core.ai_assistant import eltiler_ai
+from anony.core.ai_assistant import eltiler_ai, is_ai_triggered
 
 class CloneManager:
     """Runs BotFather-created clone bots on the same Heroku worker."""
@@ -130,6 +130,8 @@ class CloneManager:
         if not text or text.startswith("/"):
             return
         if message.outgoing:
+            return
+        if not is_ai_triggered(message, client.me, names=("Sancak", "Seyhan")):
             return
         await eltiler_ai.reply(message, persona="sancak")
 
