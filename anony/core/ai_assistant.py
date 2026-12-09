@@ -31,11 +31,21 @@ class EltilerAI:
         self.timeout = aiohttp.ClientTimeout(total=25)
 
     @staticmethod
-    def _format_custom_emoji(text):
-        # Convert simple Markdown bold to HTML, then insert only bundled
-        # Telegram custom emoji tags. Escape all model-provided HTML first.
-        escaped = html.escape(text or "")
-        escaped = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped, flags=re.S)
+    def _clean_display_text(text):
+        """Remove visible Markdown and escaped newline tokens from user-facing replies."""
+        value = str(text or "")
+        value = value.replace("\\n", " ").replace("/n", " ")
+        value = re.sub(r"\*\*(.*?)\*\*", r"\1", value, flags=re.S)
+        value = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", value)
+        value = re.sub(r"(?m)^\s{0,3}[-*+]\s+", "", value)
+        value = re.sub(r"[*_`]", "", value)
+        value = re.sub(r"[ \t]{2,}", " ", value)
+        return value.strip()
+
+    @classmethod
+    def _format_custom_emoji(cls, text):
+        # Escape model text as HTML; only bundled Telegram custom emoji tags are added.
+        escaped = html.escape(cls._clean_display_text(text))
         return apply_custom_emojis(escaped)
 
     async def _reply_with_emojis(self, message, text):
@@ -233,7 +243,7 @@ class EltilerAI:
         ):
             current = queue.get_current(message.chat.id)
             if current and await db.get_call(message.chat.id):
-                await message.reply_text(f"Şu anda çalan parça: **{current.title}**")
+                await message.reply_text(f"Şu anda çalan parça: {current.title}")
             else:
                 await message.reply_text("Şu anda sesli sohbette çalan bir parça yok.")
             return True
@@ -345,11 +355,11 @@ class EltilerAI:
             track.user = message.from_user.mention if message.from_user else "Grup"
             position = queue.add(message.chat.id, track)
             if position != 0 or await db.get_call(message.chat.id):
-                await status.edit_text(f"🎶 **{track.title}** sıraya eklendi. Sıra: {position}")
+                await status.edit_text(f"🎶 {track.title} sıraya eklendi. Sıra: {position}")
                 return True
 
             if not track.file_path:
-                await status.edit_text(f"🎵 **{track.title}** hazırlanıyor, az kaldı...")
+                await status.edit_text(f"🎵 {track.title} hazırlanıyor, az kaldı...")
                 try:
                     track.file_path = await yt.start_progressive_media(track.id, video=False)
                 except Exception:
