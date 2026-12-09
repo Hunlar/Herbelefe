@@ -119,10 +119,31 @@ class EltilerAI:
         from anony.plugins.film_catalog import _show_menu, _show_page, _show_genres, _show_group
 
         value = _norm(text)
-        wants_series = any(word in value.split() for word in ("dizi", "diziyi", "diziler"))
-        wants_movie = any(word in value.split() for word in ("film", "filmi", "filmler"))
-        action_words = ("ac", "acalim", "izle", "izleyelim", "bul", "getir", "oner", "goster", "bakalim", "oynat", "tur", "turleri")
-        has_action = any(word in value.split() for word in action_words) or any(genre in value for genre in ("korku", "komedi", "aksiyon", "romantik", "dram", "gerilim", "bilim kurgu", "animasyon", "macera", "belgesel"))
+        words = value.split()
+
+        # Accept Turkish inflections: "film katalogunu", "dizi katalogu",
+        # and the shorter "katalogu ac".
+        wants_series = any(word.startswith("dizi") for word in words)
+        wants_movie = any(word.startswith("film") for word in words)
+        catalog_requested = any(
+            word.startswith(("katalog", "arsiv")) for word in words
+        )
+        action_words = (
+            "ac", "acalim", "izle", "izleyelim", "bul", "getir", "oner",
+            "goster", "bakalim", "oynat", "tur", "turleri", "listele", "ara", "sec"
+        )
+        has_action = (
+            any(word in action_words for word in words)
+            or catalog_requested
+            or any(genre in value for genre in (
+                "korku", "komedi", "aksiyon", "romantik", "dram",
+                "gerilim", "bilim kurgu", "animasyon", "macera", "belgesel"
+            ))
+        )
+
+        if catalog_requested and not (wants_movie or wants_series):
+            await _show_menu(message, edit=False)
+            return True
         if not ((wants_movie or wants_series) and has_action):
             return False
 
@@ -133,7 +154,7 @@ class EltilerAI:
             "macera": 12, "belgesel": 99,
         }
         genre_id = next((gid for name, gid in genre_map.items() if name in value), None)
-        if "tur" in value or "turleri" in value or genre_id is not None:
+        if any(word.startswith("tur") for word in words) or genre_id is not None:
             if genre_id is not None:
                 return await _show_page(message, f"{media}_genre_{genre_id}", 0, edit=False)
             await _show_genres(message, media)
@@ -142,7 +163,9 @@ class EltilerAI:
         # If a title was supplied, match it against the archive and open that item.
         cleaned = value
         for word in ("film", "filmi", "filmler", "dizi", "diziyi", "diziler",
-                     "acalim", "ac", "oynat", "izleyelim", "izle", "bul", "getir", "lutfen"):
+                     "katalog", "katalogu", "katalogunu", "arsiv", "arsivi",
+                     "acalim", "ac", "oynat", "izleyelim", "izle", "bul",
+                     "getir", "listele", "lutfen"):
             cleaned = re.sub(rf"\b{word}\b", " ", cleaned)
         cleaned = re.sub(r"\s+", " ", cleaned).strip()
         if cleaned and len(cleaned) >= 2:
