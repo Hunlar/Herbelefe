@@ -52,6 +52,10 @@ class Config:
         self.THUMB_GEN: bool = getenv("THUMB_GEN", "True").lower() == "true"
         self.VIDEO_PLAY: bool = getenv("VIDEO_PLAY", "True").lower() == "true"
         self.TMDB_API_KEY = getenv("TMDB_API_KEY")
+
+        # Optional Google Gemini API for ELTİLER AI.
+        self.GEMINI_API_KEY = getenv("GEMINI_API_KEY")
+        self.GEMINI_MODEL = getenv("GEMINI_MODEL", "gemini-3.8-flash")
         self.FILM_CHANNEL_ID = int(getenv("FILM_CHANNEL_ID", "0") or 0)
 
         self.LANG_CODE = getenv("LANG_CODE", "en")
