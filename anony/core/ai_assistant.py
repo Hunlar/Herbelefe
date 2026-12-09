@@ -411,7 +411,10 @@ class EltilerAI:
                         return
                     if await self._route_music(message, text):
                         return
-                history_key = f"{message.chat.id}:{persona}"
+                history_key = (
+                    message.chat.id if persona == "eltiler"
+                    else f"{message.chat.id}:{persona}"
+                )
                 answer = await self._generate(history_key, text, persona=persona)
                 if answer:
                     await self._reply_with_emojis(message, answer)
