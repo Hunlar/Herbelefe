@@ -123,14 +123,30 @@ class CloneManager:
                     logger.warning("Could not remove temporary broadcast media: %s", media_path)
 
     async def ai_chat_handler(self, client, message):
-        """Run the Sancak AI on messages received by this clone client."""
-        if not message.from_user or message.from_user.is_bot:
+        """Run Sancak AI only when addressed by name or replied to."""
+        if not message.from_user or message.from_user.is_bot or message.outgoing:
             return
-        text = (message.text or "").strip()
+
+        text = (message.text or message.caption or "").strip()
         if not text or text.startswith("/"):
             return
-        if message.outgoing:
+
+        # Trigger on an explicit name call (Sancak/Seyhan), or when a user
+        # replies directly to a message sent by this clone bot.
+        import re
+        called_by_name = re.search(
+            r"(?<![\\w])(?:sancak|seyhan)(?![\\w])",
+            text,
+            flags=re.IGNORECASE,
+        ) is not None
+        replied_to_clone = bool(
+            message.reply_to_message
+            and message.reply_to_message.from_user
+            and message.reply_to_message.from_user.id == client.me.id
+        )
+        if not (called_by_name or replied_to_clone):
             return
+
         await eltiler_ai.reply(message, persona="sancak")
 
     async def validate_token(self, token):
