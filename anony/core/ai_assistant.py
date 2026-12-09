@@ -247,7 +247,8 @@ class EltilerAI:
             return True
 
         music_intent = any(
-            word.startswith(("sarki", "muzik", "parca", "dinle", "cal", "oynat", "ac"))
+            word.startswith(("sarki", "muzik", "parca", "dinle", "cal", "oynat"))
+            or word in {"ac", "acarmisin"}
             for word in words
         )
         if not music_intent:
@@ -258,12 +259,12 @@ class EltilerAI:
             "sarki", "sarkiyi", "sarkisini", "muzik", "parca", "parcayi",
             "dinle", "dinleyelim", "dinlemek", "istiyorum", "isterim",
             "cal", "calarmisin", "calalim", "calin", "oynat", "ac",
-            "acarmisin", "lutfen", "bana", "bir", "tane", "seslendir",
+            "acarmisin", "lutfen", "bana", "ben", "bir", "tane", "seslendir",
             "soyle", "yolla", "gonder", "sohbete", "gruba"
         )
         for word in remove_words:
-            query = re.sub(rf"\\b{word}\\w*\\b", " ", query)
-        query = re.sub(r"\\s+", " ", query).strip()
+            query = re.sub(rf"\b{word}\w*\b", " ", query)
+        query = re.sub(r"\s+", " ", query).strip()
 
         if not query:
             await message.reply_text("Hangi şarkıyı veya sanatçıyı arayayım? Örneğin: Müslüm Gürses dinlemek istiyorum.")
