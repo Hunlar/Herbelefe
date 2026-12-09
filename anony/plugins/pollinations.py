@@ -68,7 +68,7 @@ async def generate_image(message: types.Message, prompt: str):
         image_file.name = "pollinations.png"
         await message.reply_photo(
             photo=image_file,
-            caption=f"{prompt[:900]}\n\nÜretildi: Pollinations.ai",
+            caption=prompt[:900],
             reply_to_message_id=message.id,
         )
         try:
