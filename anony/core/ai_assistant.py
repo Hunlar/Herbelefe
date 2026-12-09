@@ -6,6 +6,7 @@ import re
 from collections import defaultdict
 
 import aiohttp
+from pyrogram.enums import ParseMode
 
 from anony import anon, config, db, logger, queue, yt
 from anony.helpers._custom_emoji import apply_custom_emojis
@@ -39,7 +40,7 @@ class EltilerAI:
     async def _reply_with_emojis(self, message, text):
         await message.reply_text(
             self._format_custom_emoji(text),
-            parse_mode="html",
+            parse_mode=ParseMode.HTML,
             disable_web_page_preview=True,
         )
 
