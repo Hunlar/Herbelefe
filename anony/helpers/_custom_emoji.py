@@ -120,7 +120,7 @@ TOPICS_EMOJI = (
 
 ALL_EMOJI = TOPICS_EMOJI + NEWS_EMOJI
 TOPICS_EMOJI_BY_GLYPH = {}
-for _glyph, _emoji_id in TOPICS_EMOJI:
+for _glyph, _emoji_id in ALL_EMOJI:
     TOPICS_EMOJI_BY_GLYPH.setdefault(_glyph, _emoji_id)
 
 def apply_custom_emojis(text: str) -> str:
