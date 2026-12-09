@@ -79,7 +79,7 @@ async def download_youtube(_, m: types.Message):
         else:
             await client.send_audio(
                 chat_id=m.chat.id, audio=file_path, title=track.title,
-                performer=track.channel_name or "YouTube",
+                performer="@kizilsancak",
                 caption=caption, caption_entities=pack_caption_entities(entity),
                 reply_to_message_id=m.id,
             )
