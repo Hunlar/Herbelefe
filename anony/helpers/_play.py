@@ -16,15 +16,6 @@ def checkUB(play):
         if not m.from_user:
             return await m.reply_text(m.lang["play_user_invalid"])
 
-        # Keep the blacklist check in the handler rather than in the
-        # registration filter. The registration-time negated user filter
-        # can prevent every /play and /vplay update from reaching this handler.
-        try:
-            if await app.bl_users(_, m):
-                return
-        except Exception:
-            logger.exception("Could not evaluate the play-command user blacklist.")
-
         chat_id = m.chat.id
         if m.chat.type != enums.ChatType.SUPERGROUP:
             await m.reply_text(m.lang["play_chat_invalid"])
