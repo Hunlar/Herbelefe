@@ -37,7 +37,12 @@ async def play_hndlr(
 ) -> None:
     # Use a regular Unicode emoji here. The custom-emoji MessageEntity sent
     # in this first /play or /vplay status message triggered ENTITY_TEXT_INVALID.
-    sent = await m.reply_text(f"🔎 {m.lang['play_searching']}")
+    # checkUB deletes the command when command-deletion is enabled. Do not
+    # reply to that deleted message: Telegram rejects the reply and the
+    # language wrapper intentionally suppresses MessageIdInvalid.
+    sent = await app.send_message(
+        chat_id=m.chat.id, text=f"🔎 {m.lang['play_searching']}"
+    )
     file = None
     mention = m.from_user.mention
     media = tg.get_media(m.reply_to_message) if m.reply_to_message else None
