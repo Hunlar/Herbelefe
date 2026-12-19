@@ -13,6 +13,7 @@ from anony.helpers import Track
 from anony.core.youtube_stream import youtube_stream
 from anony.core.message_cleanup import delete_after
 from anony.core.ai_assistant import eltiler_ai, is_ai_triggered
+from anony.core.start_text import format_start_caption
 
 class CloneManager:
     """Runs BotFather-created clone bots on the same Heroku worker."""
@@ -504,6 +505,7 @@ class CloneManager:
             if private
             else text["start_gp"].format(client.me.first_name)
         )
+        caption = format_start_caption(caption, client.me.first_name, clone=True)
         rows = [
             [types.InlineKeyboardButton(text=text["add_me"], url=f"{clone_link}?startgroup=true")],
             [types.InlineKeyboardButton(text="🔴 🆘 " + text["help"], url=f"{clone_link}?start=help")],
