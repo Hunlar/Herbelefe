@@ -5,6 +5,7 @@
 
 import asyncio
 import html
+import time
 
 from ntgcalls import (ConnectionNotFound, TelegramServerError,
                       RTMPStreamingUnsupported, ConnectionError,
@@ -26,6 +27,7 @@ from anony.helpers._custom_emoji import random_pack_emoji
 class TgCall(PyTgCalls):
     def __init__(self):
         self.clients = []
+        self.call_started_at = {}
 
     async def pause(self, chat_id: int) -> bool:
         client = await db.get_assistant(chat_id)
@@ -45,6 +47,8 @@ class TgCall(PyTgCalls):
 
     async def stop(self, chat_id: int) -> None:
         client = await db.get_assistant(chat_id)
+        started_at = self.call_started_at.pop(chat_id, None)
+        elapsed = max(0, int(time.monotonic() - started_at)) if started_at else 0
         from anony import film_stream
         from anony.core.youtube_stream import youtube_stream
         for item in queue.get_queue(chat_id):
@@ -59,6 +63,21 @@ class TgCall(PyTgCalls):
             await client.leave_call(chat_id, close=False)
         except Exception:
             pass
+
+        if started_at:
+            hours, remainder = divmod(elapsed, 3600)
+            minutes = remainder // 60
+            if hours:
+                duration_text = f"{hours} saat {minutes} dakika" if minutes else f"{hours} saat"
+            else:
+                duration_text = f"{minutes} dakika"
+            try:
+                await app.send_message(
+                    chat_id,
+                    f"🔴 <b>Sesli sohbet sona erdi.</b>\n⏱ Toplam yayında kalma süresi: <b>{duration_text}</b>",
+                )
+            except Exception:
+                logger.exception("Voice chat duration notice could not be sent.")
 
 
     async def play_media(
@@ -153,6 +172,7 @@ class TgCall(PyTgCalls):
                     await delete_after(notice_message)
                 except Exception:
                     logger.exception("Playback start notice could not be sent.")
+                self.call_started_at.setdefault(chat_id, time.monotonic())
                 await db.add_call(chat_id)
                 text = _lang["play_media"].format(
                     ("https://t.me/sancakmain" if media.url == "Sancak Box" else media.url),
