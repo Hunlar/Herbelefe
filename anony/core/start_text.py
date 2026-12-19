@@ -16,4 +16,4 @@ def format_start_caption(body: str, bot_name: str, *, clone: bool = False) -> st
     sections = [part.strip() for part in re.split(r"\n\s*\n", body.strip()) if part.strip()]
     quoted = "\n\n".join(f"<blockquote>{section}</blockquote>" for section in sections)
     title = escape(bot_name.strip() or "Müzik Bot")
-    return f"<b>━━━━「 {title} 🍁 」━━━━</b>\\n\\n{quoted}"
+    return f"<b>━━━━「 {title} 🍁 」━━━━</b>\n\n{quoted}"
