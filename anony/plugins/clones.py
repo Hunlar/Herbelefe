@@ -37,6 +37,12 @@ async def _create_clone_from_token(message: types.Message, token: str):
 @app.on_message(filters.command("clone"))
 async def add_clone(_, message: types.Message):
     if message.chat.type != enums.ChatType.PRIVATE:
+        # A token accidentally sent with /clone in a group must not remain visible.
+        if len(message.command) > 1:
+            try:
+                await message.delete()
+            except Exception:
+                pass
         main_link = f"https://t.me/{app.username}"
         return await message.reply_text(
             "Klon oluşturmak için ana botun özel sohbetini açmalısın.\n"
