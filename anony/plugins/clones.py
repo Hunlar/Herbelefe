@@ -6,7 +6,7 @@ from pyrogram import filters, types, enums
 from anony import app, clones
 
 
-TOKEN_PATTERN = re.compile(r"^\\d{5,}:[A-Za-z0-9_-]{20,}$")
+TOKEN_PATTERN = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{20,}$")
 
 
 async def _create_clone_from_token(message: types.Message, token: str):
@@ -25,9 +25,9 @@ async def _create_clone_from_token(message: types.Message, token: str):
 
         # Never write the bot token to owner notifications or diagnostic logs.
         await status.edit_text(
-            f"✅ <b>Klon bot başarıyla oluşturuldu!</b>\\n"
-            f"🤖 Bot: @{username}\\n"
-            f"🆔 Bot ID: <code>{me['id']}</code>\\n\\n"
+            f"✅ <b>Klon bot başarıyla oluşturuldu!</b>\n"
+            f"🤖 Bot: @{username}\n"
+            f"🆔 Bot ID: <code>{me['id']}</code>\n\n"
             "Komutlar: /play, /vplay, /film, /Hplay, /pause, /resume, /stop"
         )
     except Exception as exc:
@@ -39,14 +39,14 @@ async def add_clone(_, message: types.Message):
     if message.chat.type != enums.ChatType.PRIVATE:
         main_link = f"https://t.me/{app.username}"
         return await message.reply_text(
-            "Klon oluşturmak için ana botun özel sohbetini açmalısın.\\n"
+            "Klon oluşturmak için ana botun özel sohbetini açmalısın.\n"
             f'<a href="{main_link}">Ana bota git</a>.'
         )
 
     if len(message.command) != 2:
         return await message.reply_text(
-            "<b>Otomatik klon oluşturma</b>\\n"
-            "BotFather tokenini bu özel sohbete tek başına göndermen yeterli.\\n"
+            "<b>Otomatik klon oluşturma</b>\n"
+            "BotFather tokenini bu özel sohbete tek başına göndermen yeterli.\n"
             "Token mesajın işlem başında silinir."
         )
 
