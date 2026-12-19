@@ -8,6 +8,7 @@ from pyrogram import enums, filters, types
 from anony import app, config, db, lang
 from anony.helpers import buttons, utils
 from anony.core.message_cleanup import delete_after
+from anony.core.start_text import format_start_caption
 
 
 @app.on_message(filters.command(["help"]) & filters.private & ~app.bl_users)
@@ -56,7 +57,7 @@ async def start(_, message: types.Message):
         else message.lang["start_gp"].format(app.name)
     )
 
-    _text = '<tg-emoji emoji-id="5206607081334906820">✅</tg-emoji> ' + _text
+    _text = format_start_caption(_text, app.name)
     key = buttons.start_key(message.lang, private)
     await message.reply_photo(
         photo="https://yourimageshare.com/ib/AHl2onlawz.jpg",
