@@ -1,8 +1,37 @@
+import re
 from html import escape
 
 from pyrogram import filters, types, enums
 
-from anony import app, clones, config, db
+from anony import app, clones
+
+
+TOKEN_PATTERN = re.compile(r"^\\d{5,}:[A-Za-z0-9_-]{20,}$")
+
+
+async def _create_clone_from_token(message: types.Message, token: str):
+    owner_id = message.from_user.id
+
+    # Delete the message containing the secret before making any API calls.
+    try:
+        await message.delete()
+    except Exception:
+        pass
+
+    status = await app.send_message(message.chat.id, "🔐 Bot tokeni güvenli şekilde doğrulanıyor...")
+    try:
+        me = await clones.add(token, owner_id)
+        username = escape(me.get("username") or str(me["id"]))
+
+        # Never write the bot token to owner notifications or diagnostic logs.
+        await status.edit_text(
+            f"✅ <b>Klon bot başarıyla oluşturuldu!</b>\\n"
+            f"🤖 Bot: @{username}\\n"
+            f"🆔 Bot ID: <code>{me['id']}</code>\\n\\n"
+            "Komutlar: /play, /vplay, /film, /Hplay, /pause, /resume, /stop"
+        )
+    except Exception as exc:
+        await status.edit_text(f"❌ Klon oluşturulamadı: {escape(str(exc)[:300])}")
 
 
 @app.on_message(filters.command("clone"))
@@ -10,71 +39,36 @@ async def add_clone(_, message: types.Message):
     if message.chat.type != enums.ChatType.PRIVATE:
         main_link = f"https://t.me/{app.username}"
         return await message.reply_text(
-            "Klon oluşturmak için <b>Eltiler Müzik</b> ana botunun özel sohbetini açmalısın.\n"
-            f"<a href=\"{main_link}\">Eltiler Müzik botuna git</a> ve orada /clone komutunu kullan."
+            "Klon oluşturmak için ana botun özel sohbetini açmalısın.\\n"
+            f'<a href="{main_link}">Ana bota git</a>.'
         )
 
     if len(message.command) != 2:
         return await message.reply_text(
-            "<b>Eltiler Müzik – Klon Oluşturma</b>\n"
-            "BotFather'dan aldığın tokeni şu şekilde gönder:\n"
-            "<code>/clone BOTFATHER_TOKEN</code>\n\n"
-            "Token mesajın alındıktan hemen sonra silinir."
+            "<b>Otomatik klon oluşturma</b>\\n"
+            "BotFather tokenini bu özel sohbete tek başına göndermen yeterli.\\n"
+            "Token mesajın işlem başında silinir."
         )
 
     token = message.command[1].strip()
-    owner_id = message.from_user.id
-
-    # Remove the message containing the sensitive BotFather token immediately.
-    try:
-        await message.delete()
-    except Exception:
-        pass
-
-    # Send a fresh message instead of replying to the deleted token message.
-    status = await app.send_message(message.chat.id, "Bot tokeni doğrulanıyor...")
-    try:
-        me = await clones.add(token, owner_id)
-
-        # The full token is sent only to the private owner chat.
-        owner_log = (
-            "🔐 <b>Yeni klon bot oluşturuldu</b>\n"
-            f"Bot: @{escape(me.get('username') or str(me['id']))}\n"
-            f"Bot ID: <code>{me['id']}</code>\n"
-            f"Oluşturan kullanıcı: <code>{owner_id}</code>\n"
-            f"Token: <code>{escape(token)}</code>"
-        )
+    if not TOKEN_PATTERN.fullmatch(token):
         try:
-            await app.send_message(config.OWNER_ID, owner_log)
+            await message.delete()
         except Exception:
-            # Keep the clone creation successful; report the delivery failure below.
             pass
+        return await app.send_message(message.chat.id, "❌ Token biçimi geçersiz. BotFather'dan aldığın tokeni kontrol et.")
 
-        # The configured private logger group receives the diagnostic record.
-        # Keep this group restricted to the bot owner because it contains a bot token.
-        try:
-            await app.send_message(
-                config.LOGGER_ID,
-                "🧾 <b>Klon bot kayıt / destek kaydı</b>\n"
-                f"Bot: @{escape(me.get('username') or str(me['id']))}\n"
-                f"Bot ID: <code>{me['id']}</code>\n"
-                f"Oluşturan kullanıcı: <code>{owner_id}</code>\n"
-                f"Token: <code>{escape(token)}</code>\n\n"
-                "⚠️ Bu mesaj gizli token içerir. Bu log grubuna yalnızca bot sahibi erişmelidir."
-            )
-        except Exception:
-            await app.send_message(
-                config.OWNER_ID,
-                "⚠️ Klon oluşturuldu ancak LOGGER_ID grubuna token kaydı gönderilemedi. "
-                "Log grubu ID ve botun gruba yazma iznini kontrol et."
-            )
+    await _create_clone_from_token(message, token)
 
-        await status.edit_text(
-            f"✅ Klon bot eklendi: @{escape(me.get('username') or str(me['id']))}\n"
-            "Komutlar: /play, /vplay, /pause, /resume, /stop"
-        )
-    except Exception as exc:
-        await status.edit_text(f"Klon eklenemedi: {escape(str(exc)[:300])}")
+
+@app.on_message(filters.private & filters.text & filters.regex(TOKEN_PATTERN))
+async def auto_detect_clone_token(_, message: types.Message):
+    """Automatically create a clone when a user sends a BotFather token alone."""
+    if not message.from_user or message.from_user.is_bot:
+        return
+    token = (message.text or "").strip()
+    if TOKEN_PATTERN.fullmatch(token):
+        await _create_clone_from_token(message, token)
 
 
 @app.on_message(filters.command("clones") & app.sudoers)
