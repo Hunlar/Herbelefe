@@ -747,7 +747,8 @@ class CloneManager:
         action = query.data.split(":", 1)[1]
         chat_id = query.message.chat.id
         if self.active_chat != chat_id or not self.calls:
-            return await query.answer("Bu grupta aktif yayın bulunmuyor.", show_alert=True)
+            bot_name = getattr(client, "clone_name", None) or client.me.first_name
+            return await query.answer(f"{bot_name} şu anda bu grupta yayın yapmıyor.", show_alert=True)
         try:
             if action == "pause":
                 await self.calls.pause(chat_id)
@@ -791,7 +792,8 @@ class CloneManager:
 
     async def skip_handler(self, client, message):
         if self.active_chat != message.chat.id:
-            return await message.reply_text("Bu grupta yayın bulunmuyor.")
+            bot_name = getattr(client, "clone_name", None) or client.me.first_name
+            return await message.reply_text(f"{bot_name} şu anda bu grupta yayın yapmıyor.")
         try:
             await self.calls.leave_call(message.chat.id)
         except Exception:
@@ -807,14 +809,16 @@ class CloneManager:
     async def queue_handler(self, client, message):
         items = [item for item in self.pending if item["chat_id"] == message.chat.id]
         if self.active_chat != message.chat.id and not items:
-            return await message.reply_text("Bu grupta yayın veya kuyruk bulunmuyor.")
+            bot_name = getattr(client, "clone_name", None) or client.me.first_name
+            return await message.reply_text(f"{bot_name} şu anda bu grupta yayın yapmıyor; bekleyen bir kuyruk da yok.")
         lines = [f"{i}. {item['track'].title}" for i, item in enumerate(items, 1)]
         text = "<b>Klon bot kuyruğu</b>\n" + ("\n".join(lines) if lines else "Kuyruk boş.")
         await message.reply_text(text)
 
     async def stop_handler(self, client, message):
         if not self.calls or self.active_chat != message.chat.id:
-            return await message.reply_text("Bu grupta klon yayını bulunmuyor.")
+            bot_name = getattr(client, "clone_name", None) or client.me.first_name
+            return await message.reply_text(f"{bot_name} şu anda bu grupta yayın yapmıyor.")
         try:
             await self.calls.leave_call(message.chat.id)
         finally:
@@ -832,13 +836,15 @@ class CloneManager:
 
     async def pause_handler(self, client, message):
         if not self.calls or self.active_chat != message.chat.id:
-            return await message.reply_text("Bu grupta yayın bulunmuyor.")
+            bot_name = getattr(client, "clone_name", None) or client.me.first_name
+            return await message.reply_text(f"{bot_name} şu anda bu grupta yayın yapmıyor.")
         await self.calls.pause(message.chat.id)
         await message.reply_text("⏸ Yayın duraklatıldı.")
 
     async def resume_handler(self, client, message):
         if not self.calls or self.active_chat != message.chat.id:
-            return await message.reply_text("Bu grupta yayın bulunmuyor.")
+            bot_name = getattr(client, "clone_name", None) or client.me.first_name
+            return await message.reply_text(f"{bot_name} şu anda bu grupta yayın yapmıyor.")
         await self.calls.resume(message.chat.id)
         await message.reply_text("▶️ Yayın devam ediyor.")
 
