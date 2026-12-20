@@ -268,7 +268,7 @@ class CloneManager:
         except Exception:
             logger.exception("Could not register command menu for clone bot %s", bot_id)
         client.clone_username = info.get("username")
-        client.clone_name = info.get("first_name") or "Müzik Bot"\n        client.clone_name = info.get("first_name") or "Müzik Bot"
+        client.clone_name = info.get("first_name") or "Müzik Bot"
         self.clients[bot_id] = client
         try:
             from anony.plugins.film_catalog import register_clone
