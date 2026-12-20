@@ -6,6 +6,7 @@
 import pyrogram
 
 from anony import config, logger
+from anony.core.start_text import format_bot_message
 
 
 class Bot(pyrogram.Client):
@@ -24,46 +25,47 @@ class Bot(pyrogram.Client):
         self.bl_users = pyrogram.filters.user()
         self.sudoers = pyrogram.filters.user(self.owner)
 
-    @staticmethod
-    def _emoji_text(text):
-        # Keep message text as plain Telegram-compatible text.
-        # Automatic custom-emoji HTML conversion caused ENTITY_TEXT_INVALID.
-        return text
+    def _styled(self, value):
+        return format_bot_message(value, getattr(self, "name", "Müzik Bot"))
 
     async def send_message(self, chat_id, text, *args, **kwargs):
-        return await super().send_message(chat_id, self._emoji_text(text), *args, **kwargs)
+        if kwargs.get("entities") is None:
+            text = self._styled(text)
+        return await super().send_message(chat_id, text, *args, **kwargs)
 
     async def send_photo(self, chat_id, photo, *args, **kwargs):
-        if kwargs.get("caption") is not None:
-            kwargs["caption"] = self._emoji_text(kwargs["caption"])
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
         return await super().send_photo(chat_id, photo, *args, **kwargs)
 
     async def send_video(self, chat_id, video, *args, **kwargs):
-        if kwargs.get("caption") is not None:
-            kwargs["caption"] = self._emoji_text(kwargs["caption"])
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
         return await super().send_video(chat_id, video, *args, **kwargs)
 
     async def send_audio(self, chat_id, audio, *args, **kwargs):
-        if kwargs.get("caption") is not None:
-            kwargs["caption"] = self._emoji_text(kwargs["caption"])
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
         return await super().send_audio(chat_id, audio, *args, **kwargs)
 
     async def send_document(self, chat_id, document, *args, **kwargs):
-        if kwargs.get("caption") is not None:
-            kwargs["caption"] = self._emoji_text(kwargs["caption"])
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
         return await super().send_document(chat_id, document, *args, **kwargs)
 
     async def send_animation(self, chat_id, animation, *args, **kwargs):
-        if kwargs.get("caption") is not None:
-            kwargs["caption"] = self._emoji_text(kwargs["caption"])
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
         return await super().send_animation(chat_id, animation, *args, **kwargs)
 
     async def edit_message_text(self, chat_id, message_id, text, *args, **kwargs):
-        return await super().edit_message_text(chat_id, message_id, self._emoji_text(text), *args, **kwargs)
+        if kwargs.get("entities") is None:
+            text = self._styled(text)
+        return await super().edit_message_text(chat_id, message_id, text, *args, **kwargs)
 
     async def edit_message_caption(self, chat_id, message_id, *args, **kwargs):
-        if kwargs.get("caption") is not None:
-            kwargs["caption"] = self._emoji_text(kwargs["caption"])
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
         return await super().edit_message_caption(chat_id, message_id, *args, **kwargs)
 
     async def boot(self):
@@ -104,15 +106,13 @@ class Bot(pyrogram.Client):
             await self.send_message(self.logger, "Bot Started")
             get = await self.get_chat_member(self.logger, self.id)
         except Exception as ex:
-            raise SystemExit(f"Bot has failed to access the log group: {self.logger}\nReason: {ex}")
+            raise SystemExit(f"Bot has failed to access the log group: {self.logger}\\nReason: {ex}")
 
         if get.status != pyrogram.enums.ChatMemberStatus.ADMINISTRATOR:
             raise SystemExit("Please promote the bot as an admin in logger group.")
         logger.info(f"Bot started as @{self.username}")
 
     async def exit(self):
-        """
-        Asynchronously stops the bot.
-        """
+        """Asynchronously stops the bot."""
         await super().stop()
         logger.info("Bot stopped.")
