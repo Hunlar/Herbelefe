@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 CHUNK_SIZE = 256 * 1024
 START_BUFFER = 2 * 1024 * 1024
 MAX_WAIT_SECONDS = 45
-POLL_INTERVAL = 0.2
+POLL_INTERVAL = 0.05
 
 
 class _QuietLogger:
