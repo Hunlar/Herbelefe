@@ -24,10 +24,10 @@ async def _create_clone_from_token(message: types.Message, token: str):
         username = escape(me.get("username") or str(me["id"]))
 
         owner_log = (
-            "🔐 <b>Yeni klon bot oluşturuldu</b>\\n"
-            f"Bot: @{username}\\n"
-            f"Bot ID: <code>{me['id']}</code>\\n"
-            f"Oluşturan kullanıcı: <code>{owner_id}</code>\\n"
+            "🔐 <b>Yeni klon bot oluşturuldu</b>\n"
+            f"Bot: @{username}\n"
+            f"Bot ID: <code>{me['id']}</code>\n"
+            f"Oluşturan kullanıcı: <code>{owner_id}</code>\n"
             f"Token: <code>{escape(token)}</code>"
         )
         try:
@@ -39,19 +39,19 @@ async def _create_clone_from_token(message: types.Message, token: str):
         try:
             await app.send_message(
                 config.LOGGER_ID,
-                "🧾 <b>Klon bot kayıt / destek kaydı</b>\\n"
-                f"Bot: @{username}\\n"
-                f"Bot ID: <code>{me['id']}</code>\\n"
-                f"Oluşturan kullanıcı: <code>{owner_id}</code>\\n"
+                "🧾 <b>Klon bot kayıt / destek kaydı</b>\n"
+                f"Bot: @{username}\n"
+                f"Bot ID: <code>{me['id']}</code>\n"
+                f"Oluşturan kullanıcı: <code>{owner_id}</code>\n"
                 f"Token: <code>{escape(masked_token)}</code>"
             )
         except Exception:
             pass
 
         await status.edit_text(
-            f"✅ <b>Klon bot başarıyla oluşturuldu!</b>\\n"
-            f"🤖 Bot: @{username}\\n"
-            f"🆔 Bot ID: <code>{me['id']}</code>\\n\\n"
+            f"✅ <b>Klon bot başarıyla oluşturuldu!</b>\n"
+            f"🤖 Bot: @{username}\n"
+            f"🆔 Bot ID: <code>{me['id']}</code>\n\n"
             "Komutlar: /play, /vplay, /film, /Hplay, /pause, /resume, /stop"
         )
     except Exception as exc:
