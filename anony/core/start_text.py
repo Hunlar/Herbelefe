@@ -75,7 +75,7 @@ def _premiumize_emoji(text: str) -> str:
     if not isinstance(text, str) or not text:
         return text
     # Do not nest custom emoji tags when a message is formatted more than once.
-    parts = re.split(r"(<tg-emoji\\b[^>]*>.*?</tg-emoji>)", text, flags=re.DOTALL)
+    parts = re.split(r"(<tg-emoji\b[^>]*>.*?</tg-emoji>)", text, flags=re.DOTALL)
     pattern = re.compile("|".join(re.escape(item) for item in sorted(PREMIUM_EMOJI_IDS, key=len, reverse=True)))
     for index in range(0, len(parts), 2):
         parts[index] = pattern.sub(
@@ -89,16 +89,16 @@ def format_start_caption(body: str, bot_name: str, *, clone: bool = False) -> st
     """Give main and clone /start captions the same Telegram rich-text layout."""
     if clone:
         body = re.sub(
-            r"(?i)\\bKızıl\\s+Sancak\\b(?:\\s+menşeli(?:\\s+bir\\s+botum)?|\\s+menşeliyim)?[.!]?",
+            r"(?i)\bKızıl\s+Sancak\b(?:\s+menşeli(?:\s+bir\s+botum)?|\s+menşeliyim)?[.!]?",
             "",
             body,
         )
-        body = re.sub(r"(?i)\\bKızıl\\s+Sancak\\b", "", body)
+        body = re.sub(r"(?i)\bKızıl\s+Sancak\b", "", body)
 
-    sections = [part.strip() for part in re.split(r"\\n\\s*\\n", body.strip()) if part.strip()]
-    quoted = "\\n\\n".join(f"<blockquote>{_premiumize_emoji(section)}</blockquote>" for section in sections)
+    sections = [part.strip() for part in re.split(r"\n\s*\n", body.strip()) if part.strip()]
+    quoted = "\n\n".join(f"<blockquote>{_premiumize_emoji(section)}</blockquote>" for section in sections)
     title = escape(bot_name.strip() or "Müzik Bot")
-    return f"<b>━━━━「 {title} 🍁 」━━━━</b>\\n\\n{quoted}"
+    return f"<b>━━━━「 {title} 🍁 」━━━━</b>\n\n{quoted}"
 
 
 def format_bot_message(body, bot_name: str) -> str:
@@ -107,7 +107,7 @@ def format_bot_message(body, bot_name: str) -> str:
         return body
     if "━━━━「" in body[:160]:
         return body
-    sections = [part.strip() for part in re.split(r"\\n\\s*\\n", body.strip()) if part.strip()]
-    quoted = "\\n\\n".join(f"<blockquote>{_premiumize_emoji(section)}</blockquote>" for section in sections)
+    sections = [part.strip() for part in re.split(r"\n\s*\n", body.strip()) if part.strip()]
+    quoted = "\n\n".join(f"<blockquote>{_premiumize_emoji(section)}</blockquote>" for section in sections)
     title = escape((bot_name or "Müzik Bot").strip())
-    return f"<b>━━━━「 {title} 🍁 」━━━━</b>\\n\\n{quoted}"
+    return f"<b>━━━━「 {title} 🍁 」━━━━</b>\n\n{quoted}"
