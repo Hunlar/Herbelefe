@@ -72,7 +72,7 @@ class YouTubeStreamManager:
 
         def worker():
             try:
-                path = downloader(cancel)
+                path = downloader(cancel, on_progress)
                 if not path:
                     raise RuntimeError("yt-dlp indirme dosyası oluşturmadı.")
                 entry["path"] = Path(path)
@@ -89,6 +89,17 @@ class YouTubeStreamManager:
                     except OSError:
                         pass
                 entry["done"] = True
+
+        def on_progress(data):
+            # yt-dlp reports the real output filename while the file is still
+            # being written. Publish it immediately so HTTP playback can read
+            # the growing file instead of waiting for extract_info() to finish.
+            filename = data.get("filename") or data.get("tmpfilename")
+            if filename:
+                candidate = Path(filename)
+                if candidate.suffix == ".part" and data.get("filename"):
+                    candidate = Path(data["filename"])
+                entry["path"] = candidate
 
         entry["task"] = asyncio.create_task(asyncio.to_thread(worker))
         deadline = asyncio.get_running_loop().time() + MAX_WAIT_SECONDS
