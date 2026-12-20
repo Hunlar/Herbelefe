@@ -72,10 +72,11 @@ class TgCall(PyTgCalls):
             else:
                 duration_text = f"{minutes} dakika"
             try:
-                await app.send_message(
+                notice = await app.send_message(
                     chat_id,
                     f"🔴 <b>Sesli sohbet sona erdi.</b>\n⏱ Toplam yayında kalma süresi: <b>{duration_text}</b>",
                 )
+                await delete_after(notice, delay=5)
             except Exception:
                 logger.exception("Voice chat duration notice could not be sent.")
 
