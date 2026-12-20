@@ -4,7 +4,8 @@ import time
 from pathlib import Path
 
 import aiohttp
-from pyrogram import Client, filters, types, enums, errors\nfrom anony.core.start_text import format_bot_message
+from pyrogram import Client, filters, types, enums, errors
+from anony.core.start_text import format_bot_message
 from pyrogram.handlers import MessageHandler, CallbackQueryHandler
 from pytgcalls import PyTgCalls, types as call_types, exceptions
 
@@ -14,6 +15,53 @@ from anony.core.youtube_stream import youtube_stream
 from anony.core.message_cleanup import delete_after
 from anony.core.ai_assistant import eltiler_ai, is_ai_triggered
 from anony.core.start_text import format_start_caption
+
+class StyledCloneClient(Client):
+    """Clone client that applies the shared visual style to outgoing messages."""
+
+    def _styled(self, value):
+        return format_bot_message(value, getattr(self, "clone_name", "Müzik Bot"))
+
+    async def send_message(self, chat_id, text, *args, **kwargs):
+        if kwargs.get("entities") is None:
+            text = self._styled(text)
+        return await super().send_message(chat_id, text, *args, **kwargs)
+
+    async def send_photo(self, *args, **kwargs):
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
+        return await super().send_photo(*args, **kwargs)
+
+    async def send_video(self, *args, **kwargs):
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
+        return await super().send_video(*args, **kwargs)
+
+    async def send_audio(self, *args, **kwargs):
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
+        return await super().send_audio(*args, **kwargs)
+
+    async def send_document(self, *args, **kwargs):
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
+        return await super().send_document(*args, **kwargs)
+
+    async def send_animation(self, *args, **kwargs):
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
+        return await super().send_animation(*args, **kwargs)
+
+    async def edit_message_text(self, chat_id, message_id, text, *args, **kwargs):
+        if kwargs.get("entities") is None:
+            text = self._styled(text)
+        return await super().edit_message_text(chat_id, message_id, text, *args, **kwargs)
+
+    async def edit_message_caption(self, chat_id, message_id, *args, **kwargs):
+        if kwargs.get("caption") is not None and kwargs.get("caption_entities") is None:
+            kwargs["caption"] = self._styled(kwargs["caption"])
+        return await super().edit_message_caption(chat_id, message_id, *args, **kwargs)
+
 
 class CloneManager:
     """Runs BotFather-created clone bots on the same Heroku worker."""
@@ -162,7 +210,7 @@ class CloneManager:
         bot_id = int(info["id"])
         if bot_id in self.clients:
             return self.clients[bot_id]
-        client = Client(
+        client = StyledCloneClient(
             name=f"clone_{bot_id}",
             api_id=config.API_ID,
             api_hash=config.API_HASH,
@@ -219,7 +267,8 @@ class CloneManager:
             ])
         except Exception:
             logger.exception("Could not register command menu for clone bot %s", bot_id)
-        client.clone_username = info.get("username")\n        client.clone_name = info.get("first_name") or "Müzik Bot"
+        client.clone_username = info.get("username")
+        client.clone_name = info.get("first_name") or "Müzik Bot"\n        client.clone_name = info.get("first_name") or "Müzik Bot"
         self.clients[bot_id] = client
         try:
             from anony.plugins.film_catalog import register_clone
