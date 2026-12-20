@@ -87,6 +87,7 @@ def _premiumize_emoji(text: str) -> str:
 
 def format_start_caption(body: str, bot_name: str, *, clone: bool = False) -> str:
     """Give main and clone /start captions the same Telegram rich-text layout."""
+    body = body.replace("\\n", "\n")
     if clone:
         body = re.sub(
             r"(?i)\bKızıl\s+Sancak\b(?:\s+menşeli(?:\s+bir\s+botum)?|\s+menşeliyim)?[.!]?",
@@ -105,6 +106,7 @@ def format_bot_message(body, bot_name: str) -> str:
     """Apply the shared visual style and Premium emoji to ordinary text/captions."""
     if not isinstance(body, str) or not body.strip():
         return body
+    body = body.replace("\\n", "\n")
     if "━━━━「" in body[:160]:
         return body
     sections = [part.strip() for part in re.split(r"\n\s*\n", body.strip()) if part.strip()]
