@@ -200,7 +200,7 @@ class YouTube:
             "nopart": True,
         }
 
-        def downloader(cancel_event):
+        def downloader(cancel_event, on_progress):
             configurations = []
             if cookie:
                 cookie_opts = dict(base_opts)
@@ -213,6 +213,7 @@ class YouTube:
                 def progress_hook(data):
                     if cancel_event.is_set():
                         raise yt_dlp.utils.DownloadError("Progressive download cancelled")
+                    on_progress(data)
                 options["progress_hooks"] = [progress_hook]
                 try:
                     with yt_dlp.YoutubeDL(options) as ydl:
